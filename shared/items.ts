@@ -13,6 +13,13 @@ export function isOverdue(item: Item, now: Now): boolean {
   return item.due_time !== null && item.due_time < now.time;
 }
 
+/** The app icon's badge: uncompleted items due today or earlier, as Reminders counts them. */
+export function badgeCount(items: Iterable<Pick<Item, "completed_at" | "due_date">>, today: string): number {
+  let n = 0;
+  for (const i of items) if (i.completed_at === null && i.due_date !== null && i.due_date <= today) n++;
+  return n;
+}
+
 /** An item's place among those due at the same date and time: its position, or when it was created. */
 export function itemRank(item: Pick<Item, "position" | "created_at">): number {
   return item.position ?? item.created_at;

@@ -9,8 +9,11 @@ self.addEventListener("push", (event) => {
   } catch {
     payload = { body: event.data.text() };
   }
-  const { title = "Todo", body, tag, url = "/" } = payload;
-  event.waitUntil(self.registration.showNotification(title, { body, tag, icon: "/pwa-192.png", data: { url } }));
+  const { title = "Todo", body, tag, url = "/", badge } = payload;
+  // The app icon's count of items due (shared/items.ts badgeCount); the open app keeps it current
+  // between pushes (Shell.tsx). Not every browser has badges, and a failure mustn't cost the reminder.
+  const badged = typeof badge === "number" && navigator.setAppBadge ? navigator.setAppBadge(badge).catch(() => {}) : undefined;
+  event.waitUntil(Promise.all([self.registration.showNotification(title, { body, tag, icon: "/pwa-192.png", data: { url } }), badged]));
 });
 
 self.addEventListener("notificationclick", (event) => {

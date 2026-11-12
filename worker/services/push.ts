@@ -138,6 +138,25 @@ async function userReminders(db: D1Database, user: PushUser, at: Date): Promise<
   return out.filter((r) => !sent.has(r.key));
 }
 
+/** badgeCount (shared/items.ts) for each of `userIds`, on today's date in the user's timezone. */
+export async function badgeCounts(db: D1Database, userIds: string[], at: Date): Promise<Map<string, number>> {
+  const counts = await Promise.all(
+    userIds.map(async (id) => {
+      const user = await db.prepare("SELECT timezone FROM users WHERE id = ?").bind(id).first<{ timezone: string }>();
+      if (!user) return [id, undefined] as const;
+      const row = await db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM items i JOIN lists l ON l.id = i.list_id
+           WHERE i.user_id = ? AND i.deleted_at IS NULL AND l.deleted_at IS NULL AND i.completed_at IS NULL AND i.due_date <= ?`,
+        )
+        .bind(id, nowIn(user.timezone, at).date)
+        .first<{ n: number }>();
+      return [id, row?.n] as const;
+    }),
+  );
+  return new Map(counts.filter((c): c is readonly [string, number] => c[1] !== undefined));
+}
+
 /** The cron job: sends every due reminder to each of its user's subscribed browsers. */
 export async function sendReminders(env: Env, at: Date): Promise<void> {
   await env.DB.prepare("DELETE FROM push_sent WHERE sent_at < ?").bind(at.getTime() - SENT_TTL_MS).run();
@@ -154,15 +173,19 @@ export async function sendReminders(env: Env, at: Date): Promise<void> {
 
   const { results: subscriptions } = await env.DB.prepare("SELECT endpoint, user_id, p256dh, auth FROM push_subscriptions").all<SubscriptionRow>();
   const vapid: VapidKeys = { subject: VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY };
-  const sends = toSend.flatMap((r) => subscriptions.filter((s) => s.user_id === r.userId).map((s) => send(env.DB, vapid, s, r)));
+  // A reminder still goes out when its badge count can't be worked out.
+  const badges = await badgeCounts(env.DB, [...new Set(toSend.map((r) => r.userId))], at).catch(() => new Map<string, number>());
+  const sends = toSend.flatMap((r) =>
+    subscriptions.filter((s) => s.user_id === r.userId).map((s) => send(env.DB, vapid, s, r, badges.get(r.userId))),
+  );
   for (const result of await Promise.allSettled(sends)) {
     if (result.status === "rejected") console.error("push failed", result.reason);
   }
 }
 
-async function send(db: D1Database, vapid: VapidKeys, sub: SubscriptionRow, r: Reminder): Promise<void> {
+async function send(db: D1Database, vapid: VapidKeys, sub: SubscriptionRow, r: Reminder, badge?: number): Promise<void> {
   const payload = await buildPushPayload(
-    { data: { title: r.title, body: r.body, tag: r.key, url: r.url }, options: { ttl: PUSH_TTL_SECONDS, urgency: "high" } },
+    { data: { title: r.title, body: r.body, tag: r.key, url: r.url, ...(badge === undefined ? {} : { badge }) }, options: { ttl: PUSH_TTL_SECONDS, urgency: "high" } },
     { endpoint: sub.endpoint, expirationTime: null, keys: { p256dh: sub.p256dh, auth: sub.auth } },
     vapid,
   );

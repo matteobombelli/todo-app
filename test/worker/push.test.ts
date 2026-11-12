@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dueReminders, sendReminders } from "../../worker/services/push";
+import { badgeCounts, dueReminders, sendReminders } from "../../worker/services/push";
 import { jsonRequest, registerAndLogin, request } from "./helpers";
 
 let userSeq = 0;
@@ -189,6 +189,22 @@ describe("dueReminders", () => {
     expect((await remindersFor(userId, "2026-09-27T06:00:00Z")).map((r) => r.key)).toEqual([
       `event:${e.id}:2026-09-27:2026-09-27T08:00`,
     ]);
+  });
+});
+
+describe("badgeCounts", () => {
+  it("counts open items due today or earlier in the user's timezone", async () => {
+    const { cookie, userId, listId } = await setup();
+    await mutate(cookie, [
+      upsert("items", item(listId, { due_date: "2026-09-20" })),
+      upsert("items", item(listId, { due_date: "2026-09-26", due_time: "23:00" })),
+      upsert("items", item(listId, { due_date: "2026-09-26", completed_at: 1 })),
+      upsert("items", item(listId, { due_date: "2026-09-27" })),
+      upsert("items", item(listId, {})),
+    ]);
+    expect(await badgeCounts(env.DB, [userId], new Date("2026-09-26T07:00:00Z"))).toEqual(new Map([[userId, 2]]));
+    // 22:30 UTC is already the 27th in Rome.
+    expect(await badgeCounts(env.DB, [userId], new Date("2026-09-26T22:30:00Z"))).toEqual(new Map([[userId, 3]]));
   });
 });
 
