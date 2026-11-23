@@ -1,5 +1,17 @@
 import { useEffect, useState } from "react";
 
+declare const __BUILD_ID__: string;
+
+/**
+ * Whether the deployed build is the one this page is running (vite.config.ts). A new worker isn't
+ * always a new version: WebKit installs one from unchanged files whenever the site's TLS certificate
+ * is renewed, which used to raise the toast with nothing to update to. Unknown counts as different.
+ */
+const deployedIsThisBuild = () =>
+  fetch("/build.txt", { cache: "no-store" })
+    .then((r) => r.text())
+    .then((id) => id.trim() === __BUILD_ID__, () => false);
+
 /**
  * Registers the service worker and offers a reload once a new version is waiting. updateViaCache
  * "none" makes the browser fetch sw.js past the HTTP cache, so a deploy is noticed on the next check.
@@ -15,8 +27,12 @@ export function UpdateToast() {
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
     const container = navigator.serviceWorker;
     let reloading = false;
+    // Set once a different build is known to be waiting: taking it over needs no further check.
+    let offered = false;
     // The generated worker never claims clients, so the controller only changes after SKIP_WAITING.
-    const onControllerChange = () => {
+    // A worker of this same build serves the same files, so the page carries on under it.
+    const onControllerChange = async () => {
+      if (!offered && (await deployedIsThisBuild())) return;
       if (reloading) return;
       reloading = true;
       window.location.reload();
@@ -31,10 +47,17 @@ export function UpdateToast() {
     container.addEventListener("message", onMessage);
 
     let registration: ServiceWorkerRegistration | undefined;
+    const offer = async (sw: ServiceWorker) => {
+      // The same build again: let it take over quietly rather than sit waiting until the next launch.
+      if (await deployedIsThisBuild()) return sw.postMessage({ type: "SKIP_WAITING" });
+      if (sw.state !== "installed") return;
+      offered = true;
+      setWaiting(sw);
+    };
     const watch = (sw: ServiceWorker) => {
       sw.addEventListener("statechange", () => {
         // Without a controller this is the first install, which activates on its own.
-        if (sw.state === "installed" && registration?.waiting === sw && container.controller) setWaiting(sw);
+        if (sw.state === "installed" && registration?.waiting === sw && container.controller) void offer(sw);
         if (sw.state === "redundant") setWaiting((current) => (current === sw ? null : current));
       });
     };
