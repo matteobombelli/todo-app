@@ -234,6 +234,16 @@ describe("router", () => {
 });
 
 describe("PATCH /settings", () => {
+  it("takes the timezone the device sends at signup, unless it's unknown", async () => {
+    const signup = async (timezone: string) => {
+      const res = await jsonRequest("/auth/register", "POST", { email: uniqueEmail(), password: "password123", inviteCode: "dev-invite", timezone });
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { user: { timezone: string } }).user.timezone;
+    };
+    expect(await signup("America/Vancouver")).toBe("America/Vancouver");
+    expect(await signup("Mars/Olympus_Mons")).toBe("America/Los_Angeles");
+  });
+
   it("defaults the timezone and updates it", async () => {
     const { cookie, user } = await registerAndLogin(uniqueEmail());
     expect(user.timezone).toBe("America/Los_Angeles");

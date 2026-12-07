@@ -20,7 +20,7 @@ The repo `/home/matte/todo-app` is empty (one commit, README only). This plan wa
 | Week view | Sunday to Saturday around the selected date (the month grid starts on Sunday too). |
 | Item order | Auto: overdue, then by due date/time, then undated (by created), each item followed by its open subtasks (one level deep). Completed collapsed at bottom as "Completed (n)". Long-press and drop an item onto the middle of another to make it a subtask, or onto empty space to make it top-level; dropping it between two rows reorders it among its siblings due at the same date and time (so any undated items), shown by a line. A parent's subtasks fold away behind a chevron (remembered per device). Lists are reordered by long-press and drag. |
 | Overdue | Red in lists; pinned in an "Overdue" section at the top of today's agenda and in Claude's rundown. |
-| Timezone | Floating local times (`YYYY-MM-DD`, `HH:MM`, no zone), same as save-the-date. A per-user `timezone` setting (default `America/Los_Angeles`) is used only by the server to know "today" (MCP rundown, overdue). |
+| Timezone | Floating local times (`YYYY-MM-DD`, `HH:MM`, no zone), same as save-the-date. A per-user `timezone` (the device's at signup, then kept in step with the device the app was last opened on; `America/Los_Angeles` if unknown) is used only by the server: to know "today" (MCP rundown, overdue, goals) and to time reminders. |
 
 ## Reference code to reuse (read, don't import)
 
