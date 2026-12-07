@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MAX_SUBSCRIPTIONS } from "../../worker/routes/push";
 import { badgeCounts, dueReminders, sendReminders } from "../../worker/services/push";
 import { jsonRequest, registerAndLogin, request } from "./helpers";
 
@@ -67,6 +68,20 @@ describe("push routes", () => {
     const { cookie } = await setup();
     const res = await jsonRequest("/push/subscribe", "POST", await subscription("http://push.example.com/x"), cookie);
     expect(res.status).toBe(400);
+  });
+
+  it("keeps a user's newest subscriptions and drops the oldest past the cap", async () => {
+    const { cookie, userId, endpoint: first } = await setup();
+    let last = first;
+    for (let i = 0; i < MAX_SUBSCRIPTIONS; i++) {
+      last = `https://push.example.com/${id()}`;
+      await jsonRequest("/push/subscribe", "POST", await subscription(last), cookie);
+    }
+    const { results } = await env.DB.prepare("SELECT endpoint FROM push_subscriptions WHERE user_id = ?").bind(userId).all<{ endpoint: string }>();
+    const endpoints = results.map((r) => r.endpoint);
+    expect(endpoints).toHaveLength(MAX_SUBSCRIPTIONS);
+    expect(endpoints).toContain(last);
+    expect(endpoints).not.toContain(first);
   });
 
   it("moves an endpoint to the account that subscribed it last, and only its owner can remove it", async () => {

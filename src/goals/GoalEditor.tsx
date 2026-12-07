@@ -6,7 +6,7 @@ import { goalProblem, periodLength, requiredShare, stampGoal } from "../../share
 import { newId } from "../../shared/ids";
 import type { PaletteKey } from "../../shared/palette";
 import { ColorPicker } from "../components/ColorPicker";
-import { Switch, TextArea } from "../components/Fields";
+import { SaveError, Switch, TextArea } from "../components/Fields";
 import { PickerRow, PickerScope } from "../components/Pickers";
 import { Modal, useModal } from "../components/Modal";
 import { useGoalToday } from "../data/hooks";
@@ -237,7 +237,7 @@ export function GoalEditor({ goal, onClose }: { goal: Goal | null; onClose: () =
               </div>
             </section>
           )}
-          {error && <ErrorLine error={error} onDiscard={close} />}
+          {error && <SaveError error={error} onDiscard={close} />}
           {!committed && (
             <div className="form__actions">
               <button type="submit" className="button--primary">
@@ -279,7 +279,7 @@ export function GoalEditor({ goal, onClose }: { goal: Goal | null; onClose: () =
               yesterday only, and a committed goal can only be abandoned, not deleted.
             </p>
           </div>
-          {error && <ErrorLine error={error} onDiscard={close} />}
+          {error && <SaveError error={error} onDiscard={close} />}
           <div className="form__actions">
             <button type="button" className="button--secondary form__actions-start" onClick={() => setStep("smart")}>
               Back
@@ -294,17 +294,5 @@ export function GoalEditor({ goal, onClose }: { goal: Goal | null; onClose: () =
         </div>
       )}
     </Modal>
-  );
-}
-
-function ErrorLine({ error, onDiscard }: { error: string; onDiscard: () => void }) {
-  return (
-    <div className="form__error" role="alert">
-      <p>{error}</p>
-      {/* Closing keeps trying to save; this is the way out without fixing the form. */}
-      <button type="button" className="button--plain" onClick={onDiscard}>
-        Discard changes
-      </button>
-    </div>
   );
 }

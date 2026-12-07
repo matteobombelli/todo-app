@@ -7,7 +7,7 @@ import { setNavDirection } from "./components/motion";
 import { Spinner } from "./components/Spinner";
 import { UndoToast } from "./components/UndoToast";
 import { badgeCount } from "../shared/items";
-import { useData, useLists, useNow } from "./data/hooks";
+import { useData, useNow } from "./data/hooks";
 import { startSyncLoop, store } from "./data/instance";
 import { refreshPush } from "./push";
 import { SettingsModal } from "./SettingsModal";
@@ -71,7 +71,6 @@ export function ShellActions() {
 /** Wide screens only: the tabs, every list, and sync status and settings at the bottom. */
 function Sidebar({ onSettings }: { onSettings: () => void }) {
   const { user } = useAuth();
-  const lists = useLists();
   const [creating, setCreating] = useState(false);
   return (
     <aside className="sidebar">
@@ -89,9 +88,7 @@ function Sidebar({ onSettings }: { onSettings: () => void }) {
         <SyncIndicator />
         <IconButton icon={Settings} label="Settings" onClick={onSettings} />
       </div>
-      {creating && (
-        <ListEditor list={null} nextSortOrder={(lists.at(-1)?.sort_order ?? 0) + 1} onClose={() => setCreating(false)} />
-      )}
+      {creating && <ListEditor list={null} onClose={() => setCreating(false)} />}
     </aside>
   );
 }

@@ -1472,9 +1472,9 @@ button.item__body {
   padding: 0.75rem 1rem;
 }
 
+/* The label keeps its line; what follows it (a value, a field, a menu) gives way instead. */
 .group__name {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
 }
 
 .group__value {
@@ -1485,6 +1485,8 @@ button.item__body {
 }
 
 .group__value--muted {
+  display: block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1953,7 +1955,8 @@ div.form__error p {
   font-size: 1.75rem;
 }
 
-.card--auth .muted {
+.card--auth .muted,
+.card--auth .form__error {
   padding: 0 0.5rem;
 }
 
@@ -2211,7 +2214,14 @@ div.form__error p {
     0 3px 8px rgba(0, 0, 0, 0.12),
     0 3px 1px rgba(0, 0, 0, 0.04);
   transform: translateX(calc(var(--index) * 100%));
-  transition: transform var(--medium) var(--ease-spring);
+  transition:
+    transform var(--medium) var(--ease-spring),
+    opacity var(--fast) var(--ease-out);
+}
+
+/* Nothing chosen yet (AM or PM before there's a time): no thumb. */
+.segmented--unset::before {
+  opacity: 0;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -2667,6 +2677,15 @@ div.form__error p {
   transform: translateX(-50%);
   white-space: nowrap;
   animation: toast-in var(--medium) var(--ease-spring);
+  transition:
+    opacity var(--fast) var(--ease-out),
+    transform var(--fast) var(--ease-out);
+}
+
+/* Leaving (UndoToast waits this out before unmounting). */
+.toast--closing {
+  opacity: 0;
+  transform: translate(-50%, 0.5rem);
 }
 
 .toast__message {

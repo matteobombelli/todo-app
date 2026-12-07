@@ -141,7 +141,8 @@ export function AgendaPanel({
       />
     </li>
   );
-  const empty = !agenda.overdue.length && !agenda.bars.length && !agenda.timed.length && !agenda.untimed.length && !agenda.goals.length;
+  const planned = agenda.bars.length + agenda.timed.length + agenda.untimed.length;
+  const empty = !agenda.overdue.length && !planned && !agenda.goals.length;
 
   return (
     <section className="agenda" aria-label={`Agenda for ${formatLongDate(date)}`}>
@@ -164,7 +165,8 @@ export function AgendaPanel({
           </ul>
         </>
       )}
-      {agenda.overdue.length > 0 && <h3 className="agenda__heading">Today</h3>}
+      {/* Only over rows of its own: with nothing planned, Overdue stands alone. */}
+      {agenda.overdue.length > 0 && planned > 0 && <h3 className="agenda__heading">Today</h3>}
       {empty && <p className="empty">Nothing planned.</p>}
       <ul className="rows">
         {agenda.bars.map((b) => (

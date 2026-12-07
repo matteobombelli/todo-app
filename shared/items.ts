@@ -41,22 +41,21 @@ export function compareItems(a: Item, b: Item): number {
   );
 }
 
+type Slot = Pick<Item, "due_date" | "due_time">;
+const sameSlot = (a: Slot, b: Slot) => a.due_date === b.due_date && a.due_time === b.due_time;
+
 /**
  * The position for a new item due at `slot` that sorts straight after `anchor` among `items`. Null
  * (created_at, so after everything already there) when the anchor is last or due at another slot.
  */
-export function positionAfter(anchor: Item, slot: Pick<Item, "due_date" | "due_time">, items: Item[]): number | null {
-  const same = (i: Pick<Item, "due_date" | "due_time">) => i.due_date === slot.due_date && i.due_time === slot.due_time;
-  if (!same(anchor)) return null;
+export function positionAfter(anchor: Item, slot: Slot, items: Item[]): number | null {
+  if (!sameSlot(anchor, slot)) return null;
   const rank = itemRank(anchor);
   const next = items
-    .filter((i) => i.id !== anchor.id && same(i) && itemRank(i) > rank)
+    .filter((i) => i.id !== anchor.id && sameSlot(i, slot) && itemRank(i) > rank)
     .reduce<number | null>((min, i) => (min === null || itemRank(i) < min ? itemRank(i) : min), null);
   return next === null ? null : (rank + next) / 2;
 }
-
-type Slot = Pick<Item, "due_date" | "due_time">;
-const sameSlot = (a: Slot, b: Slot) => a.due_date === b.due_date && a.due_time === b.due_time;
 
 /** Gap between ranks after respace: room for about 20 more halvings before the next respace. */
 const STEP = 1024;

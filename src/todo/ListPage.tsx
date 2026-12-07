@@ -9,7 +9,6 @@ import { useDatePicker } from "../components/DatePicker";
 import { useDropOnto, useShortcuts, useSwipe, type DropSide } from "../components/gestures";
 import { IconButton } from "../components/IconButton";
 import { useMenu } from "../components/Menu";
-import { removeWithUndo } from "../components/UndoToast";
 import { useData, useLists, useNow } from "../data/hooks";
 import { store } from "../data/instance";
 import { formatRelativeDate } from "../format";
@@ -17,7 +16,7 @@ import { ItemDraft } from "./ItemDraft";
 import { ItemEditor } from "./ItemEditor";
 import { dateEntries, itemMenu } from "./itemMenu";
 import { ItemRow } from "./ItemRow";
-import { ListEditor } from "./ListEditor";
+import { deleteList, ListEditor } from "./ListEditor";
 
 // Parents whose subtasks are folded away: a view preference kept on this device only.
 const COLLAPSED_KEY = "todo:collapsed";
@@ -28,6 +27,15 @@ function readCollapsed(): Set<string> {
   } catch {
     return new Set();
   }
+}
+
+/** Writes new positions (item id to position) over the items as they are now, in one go. */
+function writePositions(positions: Map<string, number>): void {
+  const moved = [...positions].flatMap(([id, position]) => {
+    const current = store.get("items", id);
+    return current ? [{ ...current, position }] : [];
+  });
+  if (moved.length) void store.upsertMany("items", moved);
 }
 
 function writeCollapsed(ids: Set<string>): void {
@@ -121,12 +129,7 @@ function ListView({ listId }: { listId: string }) {
       accepts: (dragged, target, side) => reorderPositions(open, dragged, gapAt(target, side)) !== null,
       onReorder: (dragged, target, side) => {
         const positions = reorderPositions(open, dragged, gapAt(target, side));
-        if (!positions) return;
-        const records = [...positions].flatMap(([id, position]) => {
-          const current = store.get("items", id);
-          return current ? [{ ...current, position }] : [];
-        });
-        void store.upsertMany("items", records);
+        if (positions) writePositions(positions);
       },
     },
   );
@@ -173,11 +176,7 @@ function ListView({ listId }: { listId: string }) {
       ? placeAfter(after, { due_date: inherited.due_date, due_time: null }, known)
       : { position: null, respaced: new Map<string, number>() };
     // No room left below the anchor: its neighbours get spaced out first.
-    const moved = [...respaced].flatMap(([id, p]) => {
-      const current = store.get("items", id);
-      return current ? [{ ...current, position: p }] : [];
-    });
-    if (moved.length) void store.upsertMany("items", moved);
+    writePositions(respaced);
     const fields = {
       id,
       list_id: list.id,
@@ -237,7 +236,7 @@ function ListView({ listId }: { listId: string }) {
         label: "Delete List",
         icon: Trash2,
         destructive: true,
-        onSelect: () => removeWithUndo("lists", list.id, `Deleted "${list.name}"`),
+        onSelect: () => deleteList(list),
       },
     ]);
 
@@ -345,13 +344,7 @@ function ListView({ listId }: { listId: string }) {
 
       {/* Keyed, so another item opened while this one animates closed gets an editor of its own. */}
       {editing && <ItemEditor key={editing.id} item={editing} onClose={() => setEditing(null)} />}
-      {editingList && (
-        <ListEditor
-          list={list}
-          nextSortOrder={list.sort_order}
-          onClose={() => setEditingList(false)}
-        />
-      )}
+      {editingList && <ListEditor list={list} onClose={() => setEditingList(false)} />}
       {menu}
       {datePicker}
     </div>

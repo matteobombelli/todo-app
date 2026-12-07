@@ -27,9 +27,7 @@ export default function ListsPage() {
       </div>
       <h1 className="large-title">Lists</h1>
       {lists.length === 0 ? <p className="empty">No lists yet. Create one to start adding items.</p> : <ListRows />}
-      {creating && (
-        <ListEditor list={null} nextSortOrder={(lists.at(-1)?.sort_order ?? 0) + 1} onClose={() => setCreating(false)} />
-      )}
+      {creating && <ListEditor list={null} onClose={() => setCreating(false)} />}
     </div>
   );
 }

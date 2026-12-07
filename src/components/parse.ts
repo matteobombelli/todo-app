@@ -1,4 +1,4 @@
-import { addDays, addMonths, isDate, makeDate, weekday } from "../../shared/dates";
+import { addDays, addMonths, fromMinutes, isDate, makeDate, weekday } from "../../shared/dates";
 
 // Typed dates and times for the pickers: "fri", "nov 4", "in 2 weeks", "2:30p", "1430", "noon".
 // Pure, so the locale preferences come in as arguments (see dayFirst and hour12 below).
@@ -123,7 +123,7 @@ export function parseTime(input: string, hour12 = false): string | null {
     if (hour > 23) return null;
     if (hour12 && !m[2] && hour >= 1 && hour <= 6) hour += 12;
   }
-  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  return fromMinutes(hour * 60 + minute);
 }
 
 /** Whether this browser's locale writes the day before the month (4/11 for November 4th). */

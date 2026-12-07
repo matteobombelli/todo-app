@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { DEFAULT_TIMEZONE } from "../../shared/api";
 import type { Goal, GoalEntry, List } from "../../shared/entities";
 import type { Now } from "../../shared/items";
-import { makeDate, nowIn } from "../../shared/dates";
+import { fromMinutes, makeDate, nowIn } from "../../shared/dates";
 import { useAuth } from "../auth/AuthProvider";
 import { store } from "./instance";
 import type { Snapshot } from "./store";
@@ -23,7 +23,7 @@ export function useLists(): List[] {
 export function localNow(d = new Date()): Now {
   return {
     date: makeDate(d.getFullYear(), d.getMonth() + 1, d.getDate()),
-    time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`,
+    time: fromMinutes(d.getHours() * 60 + d.getMinutes()),
   };
 }
 

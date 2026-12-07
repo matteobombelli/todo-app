@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type TextareaHTMLAttributes } from "react";
+import { useEffect, useLayoutEffect, useRef, type TextareaHTMLAttributes } from "react";
 
 /**
  * A textarea that grows with what's typed, from `rows` lines, instead of scrolling inside itself
@@ -40,5 +40,25 @@ export function Switch({
       />
       <span className="switch__track" aria-hidden="true" />
     </span>
+  );
+}
+
+/**
+ * Why an editor can't save, with the way out: editors save as they close, so closing keeps trying,
+ * and Discard leaves without fixing the form. Scrolls into view, as the form is often taller than
+ * its sheet and the message would otherwise appear off screen.
+ */
+export function SaveError({ error, onDiscard }: { error: string; onDiscard: () => void }) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    el.current?.scrollIntoView({ block: "center" });
+  }, [error]);
+  return (
+    <div ref={el} className="form__error" role="alert">
+      <p>{error}</p>
+      <button type="button" className="button--plain" onClick={onDiscard}>
+        Discard changes
+      </button>
+    </div>
   );
 }

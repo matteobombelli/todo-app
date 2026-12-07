@@ -1,4 +1,4 @@
-import { addDays } from "../shared/dates";
+import { addDays, fromMinutes } from "../shared/dates";
 
 // Floating dates and times are formatted as UTC instants so the device timezone cannot shift them.
 const utc = (date: string, time = "00:00") => new Date(`${date}T${time}:00Z`);
@@ -25,7 +25,7 @@ export function formatTime(time: string): string {
 }
 
 export function formatHour(hour: number): string {
-  return hourFmt.format(utc("2000-01-01", `${String(hour).padStart(2, "0")}:00`));
+  return hourFmt.format(utc("2000-01-01", fromMinutes(hour * 60)));
 }
 
 export function formatMonthYear(date: string): string {

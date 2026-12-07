@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import type { Item } from "../../shared/entities";
 import { newId } from "../../shared/ids";
-import { TextArea } from "../components/Fields";
+import { SaveError, TextArea } from "../components/Fields";
 import { Modal, useModal } from "../components/Modal";
 import { PickerRow, PickerScope } from "../components/Pickers";
 import { followStart, RepeatFields, repeatFromRRule, repeatProblem, repeatToRRule, type RepeatForm } from "../components/RepeatFields";
@@ -154,15 +154,7 @@ export function ItemEditor({
             )}
           </div>
         </PickerScope>
-        {error && (
-          <div className="form__error" role="alert">
-            <p>{error}</p>
-            {/* Closing keeps trying to save; this is the way out without fixing the form. */}
-            <button type="button" className="button--plain" onClick={close}>
-              Discard changes
-            </button>
-          </div>
-        )}
+        {error && <SaveError error={error} onDiscard={close} />}
         <div className="group">
           <label className="group__row">
             <span className="group__name">List</span>
