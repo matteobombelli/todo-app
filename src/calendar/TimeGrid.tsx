@@ -1,29 +1,25 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ExternalEvent } from "../../shared/agenda";
-import { addDays, toMinutes } from "../../shared/dates";
+import { addDays, fromMinutes, hourLater, toMinutes } from "../../shared/dates";
 import type { Item, List } from "../../shared/entities";
 import type { Now } from "../../shared/items";
 import { STD_COLOR } from "../../shared/palette";
 import type { Occurrence } from "../../shared/recurrence";
 import { paletteVar } from "../components/ColorPicker";
 import { formatHour, formatShortWeekday, formatTime } from "../format";
-import type { CalendarHandlers } from "./AgendaPanel";
-import { placeBars, placeBlocks } from "./layout";
+import type { CalendarHandlers, CalendarTarget } from "./AgendaPanel";
+import { placeBars, placeBlocks, type TimedSpan } from "./layout";
 
 const HOUR_PX = 48;
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
-type BarItem =
-  | { kind: "event"; start_date: string; end_date: string; occurrence: Occurrence }
-  | { kind: "external"; start_date: string; end_date: string; event: ExternalEvent };
-
-type BlockItem =
-  | { kind: "event"; start_date: string; start_time: string | null; end_date: string; end_time: string | null; occurrence: Occurrence }
-  | { kind: "external"; start_date: string; start_time: string | null; end_date: string; end_time: string | null; event: ExternalEvent };
-
-function endOfHour(time: string): string {
-  const m = Math.min(toMinutes(time) + 60, 24 * 60 - 1);
-  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+/** An event or a Save the Date entry as the grid draws it: a bar in the all-day row or a timed block. */
+interface Entry extends TimedSpan {
+  key: string;
+  title: string;
+  color: string;
+  hatched: boolean;
+  target: CalendarTarget;
 }
 
 /** The 7-day and Day views: an all-day row, then an hourly grid of timed events and items. */
@@ -57,22 +53,40 @@ export function TimeGrid({
   const showsToday = now.date >= start && now.date <= end;
 
   const { bars, blocks } = useMemo(() => {
-    const bars: BarItem[] = [];
-    const blocks: BlockItem[] = [];
+    const bars: Entry[] = [];
+    const blocks: Entry[] = [];
     for (const o of occurrences) {
-      if (o.all_day) bars.push({ kind: "event", start_date: o.start_date, end_date: o.end_date, occurrence: o });
-      else blocks.push({ kind: "event", ...o, occurrence: o });
+      (o.all_day ? bars : blocks).push({
+        key: `${o.event_id}:${o.occurrence_date}`,
+        title: o.title,
+        color: paletteVar(o.color),
+        hatched: false,
+        start_date: o.start_date,
+        start_time: o.start_time,
+        end_date: o.end_date,
+        end_time: o.end_time,
+        target: { kind: "event", occurrence: o },
+      });
     }
     for (const e of external) {
-      if (e.start_time === null || e.start_date !== e.end_date) bars.push({ kind: "external", start_date: e.start_date, end_date: e.end_date, event: e });
+      const entry: Entry = {
+        key: e.id,
+        title: e.title,
+        color: STD_COLOR,
+        hatched: e.status === "proposed",
+        start_date: e.start_date,
+        start_time: e.start_time,
+        end_date: e.end_date,
+        end_time: e.end_time,
+        target: { kind: "external", event: e },
+      };
+      if (e.start_time === null || e.start_date !== e.end_date) bars.push(entry);
       // Without a later end time on the same day, show it as an hour.
-      else {
-        const endTime = e.end_time && e.end_time > e.start_time ? e.end_time : endOfHour(e.start_time);
-        blocks.push({ kind: "external", start_date: e.start_date, start_time: e.start_time, end_date: e.end_date, end_time: endTime, event: e });
-      }
+      else blocks.push({ ...entry, end_time: e.end_time && e.end_time > e.start_time ? e.end_time : hourLater(e.start_time) });
     }
     return { bars, blocks };
   }, [occurrences, external]);
+  const open = (t: CalendarTarget) => (t.kind === "event" ? handlers.onEvent(t.occurrence) : t.kind === "external" ? handlers.onExternal(t.event) : handlers.onItem(t.item));
 
   const placedBars = placeBars(bars, start, days);
   const lanes = placedBars.reduce((n, b) => Math.max(n, b.lane + 1), 0);
@@ -103,32 +117,18 @@ export function TimeGrid({
 
       <div className="tgrid__allday">
         <span className="tgrid__gutter-label">all-day</span>
-        {placedBars.map((b) => {
-          const style = { gridColumn: `${b.startCol + 2} / ${b.endCol + 3}`, gridRow: b.lane + 1 };
-          return b.item.kind === "event" ? (
-            <button
-              key={`${b.item.occurrence.event_id}:${b.item.occurrence.occurrence_date}`}
-              type="button"
-              className="tgrid__bar"
-              style={{ ...style, backgroundColor: paletteVar(b.item.occurrence.color) }}
-              onClick={() => b.item.kind === "event" && handlers.onEvent(b.item.occurrence)}
-              onContextMenu={(e) => b.item.kind === "event" && handlers.onMenu(e, { kind: "event", occurrence: b.item.occurrence })}
-            >
-              {b.item.occurrence.title}
-            </button>
-          ) : (
-            <button
-              key={b.item.event.id}
-              type="button"
-              className={`tgrid__bar${b.item.event.status === "proposed" ? " hatched" : ""}`}
-              style={{ ...style, backgroundColor: STD_COLOR }}
-              onClick={() => b.item.kind === "external" && handlers.onExternal(b.item.event)}
-              onContextMenu={(e) => b.item.kind === "external" && handlers.onMenu(e, { kind: "external", event: b.item.event })}
-            >
-              {b.item.event.title}
-            </button>
-          );
-        })}
+        {placedBars.map(({ item, startCol, endCol, lane }) => (
+          <button
+            key={item.key}
+            type="button"
+            className={`tgrid__bar${item.hatched ? " hatched" : ""}`}
+            style={{ gridColumn: `${startCol + 2} / ${endCol + 3}`, gridRow: lane + 1, backgroundColor: item.color }}
+            onClick={() => open(item.target)}
+            onContextMenu={(e) => handlers.onMenu(e, item.target)}
+          >
+            {item.title}
+          </button>
+        ))}
         {dates.map((d, i) => {
           const untimed = due.filter((item) => item.due_date === d && item.due_time === null);
           if (!untimed.length) return null;
@@ -173,47 +173,28 @@ export function TimeGrid({
                 if (e.target !== e.currentTarget) return;
                 const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
                 const m = Math.max(0, Math.min(23 * 60 + 30, Math.floor((y / HOUR_PX) * 2) * 30));
-                onSlot(e, d, `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+                onSlot(e, d, fromMinutes(m));
               }}
             >
-              {placeBlocks(blocks, d).map((b) => {
-                const item = b.item;
-                const style = {
-                  top: (b.top / 60) * HOUR_PX,
-                  height: ((b.bottom - b.top) / 60) * HOUR_PX,
-                  left: `${(b.column / b.columns) * 100}%`,
-                  width: `${100 / b.columns}%`,
-                };
-                if (item.kind === "event") {
-                  const o = item.occurrence;
-                  return (
-                    <button
-                      key={`${o.event_id}:${o.occurrence_date}`}
-                      type="button"
-                      className="tgrid__block"
-                      style={{ ...style, backgroundColor: paletteVar(o.color) }}
-                      onClick={() => handlers.onEvent(o)}
-                      onContextMenu={(e) => handlers.onMenu(e, { kind: "event", occurrence: o })}
-                    >
-                      <span className="tgrid__block-title">{o.title}</span>
-                      <span className="tgrid__block-time">{formatTime(o.start_time!)}</span>
-                    </button>
-                  );
-                }
-                return (
-                  <button
-                    key={item.event.id}
-                    type="button"
-                    className={`tgrid__block${item.event.status === "proposed" ? " hatched" : ""}`}
-                    style={{ ...style, backgroundColor: STD_COLOR }}
-                    onClick={() => handlers.onExternal(item.event)}
-                    onContextMenu={(e) => handlers.onMenu(e, { kind: "external", event: item.event })}
-                  >
-                    <span className="tgrid__block-title">{item.event.title}</span>
-                    <span className="tgrid__block-time">{formatTime(item.event.start_time!)}</span>
-                  </button>
-                );
-              })}
+              {placeBlocks(blocks, d).map(({ item, top, bottom, column, columns }) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`tgrid__block${item.hatched ? " hatched" : ""}`}
+                  style={{
+                    top: (top / 60) * HOUR_PX,
+                    height: ((bottom - top) / 60) * HOUR_PX,
+                    left: `${(column / columns) * 100}%`,
+                    width: `${100 / columns}%`,
+                    backgroundColor: item.color,
+                  }}
+                  onClick={() => open(item.target)}
+                  onContextMenu={(e) => handlers.onMenu(e, item.target)}
+                >
+                  <span className="tgrid__block-title">{item.title}</span>
+                  <span className="tgrid__block-time">{formatTime(item.start_time!)}</span>
+                </button>
+              ))}
               {due
                 .filter((item) => item.due_date === d && item.due_time !== null)
                 .map((item) => (

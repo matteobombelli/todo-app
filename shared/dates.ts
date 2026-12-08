@@ -71,6 +71,23 @@ export function toMinutes(time: string): number {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 }
 
+/** 'HH:MM' for minutes since midnight. */
+export function fromMinutes(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** The date and time `minutes` after `date` at `time`. */
+export function addMinutes(date: string, time: string, minutes: number): { date: string; time: string } {
+  const total = toMinutes(time) + minutes;
+  const days = Math.floor(total / 1440);
+  return { date: addDays(date, days), time: fromMinutes(total - days * 1440) };
+}
+
+/** An hour after `time`, stopping at the end of the day. */
+export function hourLater(time: string): string {
+  return fromMinutes(Math.min(toMinutes(time) + 60, 1439));
+}
+
 /** Today's date and the current time on the wall clock of an IANA timezone. */
 export function nowIn(timeZone: string, at = new Date()): { date: string; time: string } {
   const parts = Object.fromEntries(

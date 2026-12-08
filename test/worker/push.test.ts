@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dueReminders, sendReminders } from "../../worker/services/push";
+import { MAX_SUBSCRIPTIONS } from "../../worker/routes/push";
+import { badgeCounts, dueReminders, sendReminders } from "../../worker/services/push";
 import { jsonRequest, registerAndLogin, request } from "./helpers";
 
 let userSeq = 0;
@@ -67,6 +68,20 @@ describe("push routes", () => {
     const { cookie } = await setup();
     const res = await jsonRequest("/push/subscribe", "POST", await subscription("http://push.example.com/x"), cookie);
     expect(res.status).toBe(400);
+  });
+
+  it("keeps a user's newest subscriptions and drops the oldest past the cap", async () => {
+    const { cookie, userId, endpoint: first } = await setup();
+    let last = first;
+    for (let i = 0; i < MAX_SUBSCRIPTIONS; i++) {
+      last = `https://push.example.com/${id()}`;
+      await jsonRequest("/push/subscribe", "POST", await subscription(last), cookie);
+    }
+    const { results } = await env.DB.prepare("SELECT endpoint FROM push_subscriptions WHERE user_id = ?").bind(userId).all<{ endpoint: string }>();
+    const endpoints = results.map((r) => r.endpoint);
+    expect(endpoints).toHaveLength(MAX_SUBSCRIPTIONS);
+    expect(endpoints).toContain(last);
+    expect(endpoints).not.toContain(first);
   });
 
   it("moves an endpoint to the account that subscribed it last, and only its owner can remove it", async () => {
@@ -189,6 +204,22 @@ describe("dueReminders", () => {
     expect((await remindersFor(userId, "2026-09-27T06:00:00Z")).map((r) => r.key)).toEqual([
       `event:${e.id}:2026-09-27:2026-09-27T08:00`,
     ]);
+  });
+});
+
+describe("badgeCounts", () => {
+  it("counts open items due today or earlier in the user's timezone", async () => {
+    const { cookie, userId, listId } = await setup();
+    await mutate(cookie, [
+      upsert("items", item(listId, { due_date: "2026-09-20" })),
+      upsert("items", item(listId, { due_date: "2026-09-26", due_time: "23:00" })),
+      upsert("items", item(listId, { due_date: "2026-09-26", completed_at: 1 })),
+      upsert("items", item(listId, { due_date: "2026-09-27" })),
+      upsert("items", item(listId, {})),
+    ]);
+    expect(await badgeCounts(env.DB, [userId], new Date("2026-09-26T07:00:00Z"))).toEqual(new Map([[userId, 2]]));
+    // 22:30 UTC is already the 27th in Rome.
+    expect(await badgeCounts(env.DB, [userId], new Date("2026-09-26T22:30:00Z"))).toEqual(new Map([[userId, 3]]));
   });
 });
 

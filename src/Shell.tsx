@@ -6,7 +6,8 @@ import { IconButton } from "./components/IconButton";
 import { setNavDirection } from "./components/motion";
 import { Spinner } from "./components/Spinner";
 import { UndoToast } from "./components/UndoToast";
-import { useData, useLists } from "./data/hooks";
+import { badgeCount } from "../shared/items";
+import { useData, useNow } from "./data/hooks";
 import { startSyncLoop, store } from "./data/instance";
 import { refreshPush } from "./push";
 import { SettingsModal } from "./SettingsModal";
@@ -70,7 +71,6 @@ export function ShellActions() {
 /** Wide screens only: the tabs, every list, and sync status and settings at the bottom. */
 function Sidebar({ onSettings }: { onSettings: () => void }) {
   const { user } = useAuth();
-  const lists = useLists();
   const [creating, setCreating] = useState(false);
   return (
     <aside className="sidebar">
@@ -88,11 +88,26 @@ function Sidebar({ onSettings }: { onSettings: () => void }) {
         <SyncIndicator />
         <IconButton icon={Settings} label="Settings" onClick={onSettings} />
       </div>
-      {creating && (
-        <ListEditor list={null} nextSortOrder={(lists.at(-1)?.sort_order ?? 0) + 1} onClose={() => setCreating(false)} />
-      )}
+      {creating && <ListEditor list={null} onClose={() => setCreating(false)} />}
     </aside>
   );
+}
+
+/**
+ * Keeps the app icon's badge current while the app is open; a reminder push sets it otherwise
+ * (push-sw.js). Setting 0 clears it. Not every browser has badges. Its own component so the
+ * minute tick doesn't re-render the shell.
+ */
+function AppBadge() {
+  const { loaded, tables } = useData();
+  const today = useNow().date;
+  const due = badgeCount(Object.values(tables.items), today);
+  useEffect(() => {
+    if (loaded) void navigator.setAppBadge?.(due).catch(() => undefined);
+  }, [loaded, due]);
+  // Signing out leaves no count behind.
+  useEffect(() => () => void navigator.clearAppBadge?.().catch(() => undefined), []);
+  return null;
 }
 
 /** The signed-in app: loads the user's mirror, keeps it synced, and lays out the tabs. */
@@ -127,6 +142,7 @@ export default function Shell() {
 
   return (
     <OpenSettings.Provider value={() => setSettingsOpen(true)}>
+      <AppBadge />
       <div className="shell">
         {loaded && <Sidebar onSettings={() => setSettingsOpen(true)} />}
         <div className="shell__content">

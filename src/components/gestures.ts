@@ -46,6 +46,79 @@ export function resetSlide(el: HTMLElement): void {
 }
 
 /**
+ * Tracks one horizontal touch drag on `el`. `begin` hears every pointerdown and says whether a touch
+ * there may start a drag. The drag locks once it has moved SLOP sideways (a mostly vertical move
+ * drops it, leaving the scroll alone): `lock` runs, then `move` gets the distance on every move, and
+ * `end` the final distance with `passed(distance)`, which tells whether the finger was lifted (not
+ * taken by the browser) past that distance or in a flick that way, and not in a flick back.
+ * Returns the cleanup.
+ */
+function trackSwipe(
+  el: HTMLElement,
+  on: {
+    begin: (e: PointerEvent) => boolean;
+    lock: () => void;
+    move: (dx: number) => void;
+    end: (dx: number, passed: (distance: number) => boolean) => void;
+  },
+): () => void {
+  let start: { x: number; y: number; id: number } | null = null;
+  let locked = false;
+  let dx = 0;
+  let samples: { x: number; t: number }[] = [];
+
+  const down = (e: PointerEvent) => {
+    if (!on.begin(e) || e.pointerType !== "touch") return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    locked = false;
+    dx = 0;
+    samples = [{ x: e.clientX, t: e.timeStamp }];
+  };
+  const move = (e: PointerEvent) => {
+    if (!start || e.pointerId !== start.id) return;
+    dx = e.clientX - start.x;
+    samples.push({ x: e.clientX, t: e.timeStamp });
+    while (samples.length > 2 && e.timeStamp - samples[0].t > VELOCITY_WINDOW) samples.shift();
+    if (!locked) {
+      const dy = Math.abs(e.clientY - start.y);
+      if (dy > SLOP && dy > Math.abs(dx)) start = null;
+      if (!start || Math.abs(dx) <= SLOP) return;
+      locked = true;
+      el.setPointerCapture(e.pointerId);
+      on.lock();
+    }
+    on.move(dx);
+  };
+  const up = (e: PointerEvent) => {
+    if (!start || e.pointerId !== start.id) return;
+    start = null;
+    if (!locked) return;
+    const first = samples[0];
+    // Speed in the direction of the swipe: a flick back the other way cancels it.
+    const toward = (Math.sign(dx) * (e.clientX - first.x)) / Math.max(1, e.timeStamp - first.t);
+    on.end(dx, (distance) => e.type === "pointerup" && toward > -FLICK && (Math.abs(dx) > distance || toward > FLICK));
+  };
+
+  el.addEventListener("pointerdown", down);
+  el.addEventListener("pointermove", move);
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointercancel", up);
+  return () => {
+    el.removeEventListener("pointerdown", down);
+    el.removeEventListener("pointermove", move);
+    el.removeEventListener("pointerup", up);
+    el.removeEventListener("pointercancel", up);
+  };
+}
+
+/** Back in place after a drag that didn't go through. */
+function snapBack(el: HTMLElement, moved: number): void {
+  // Already in place: no transition would run to finish a slide.
+  if (moved === 0) resetSlide(el);
+  else slide(el, "");
+}
+
+/**
  * Horizontal touch swipes on `ref`: the element follows the finger, then either snaps back or slides
  * a full width off and calls `onSwipe` (-1 for a swipe to the right, i.e. back or previous; 1 for a
  * swipe to the left). The element is left slid off; the owner resets its transform once the next
@@ -63,61 +136,24 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, onSwipe: (dir: 1 | 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    let start: { x: number; y: number; id: number } | null = null;
-    let locked = false;
-    let dx = 0;
-    let samples: { x: number; t: number }[] = [];
-
-    const down = (e: PointerEvent) => {
+    let shown = 0;
+    return trackSwipe(el, {
       // A touch while the element is still sliding off would restart it from the wrong place.
-      if (e.pointerType !== "touch" || (edge !== undefined && e.clientX > edge) || isSliding(el)) return;
-      start = { x: e.clientX, y: e.clientY, id: e.pointerId };
-      locked = false;
-      dx = 0;
-      samples = [{ x: e.clientX, t: e.timeStamp }];
-    };
-    const move = (e: PointerEvent) => {
-      if (!start || e.pointerId !== start.id) return;
-      dx = e.clientX - start.x;
-      samples.push({ x: e.clientX, t: e.timeStamp });
-      while (samples.length > 2 && e.timeStamp - samples[0].t > VELOCITY_WINDOW) samples.shift();
-      const dy = e.clientY - start.y;
-      if (!locked) {
-        if (Math.abs(dy) > SLOP && Math.abs(dy) > Math.abs(dx)) start = null;
-        else if (Math.abs(dx) > SLOP) {
-          locked = true;
-          el.setPointerCapture(e.pointerId);
-          el.style.transition = "none";
-        }
-        return;
-      }
-      const shown = edge !== undefined ? Math.max(0, dx) : dx;
-      el.style.transform = `translateX(${shown}px)`;
-    };
-    const up = (e: PointerEvent) => {
-      if (!start || e.pointerId !== start.id) return;
-      start = null;
-      if (!locked) return;
-      const first = samples[0];
-      // Speed in the direction of the swipe: a flick back the other way cancels it.
-      const toward = (Math.sign(dx) * (e.clientX - first.x)) / Math.max(1, e.timeStamp - first.t);
-      const passed = e.type === "pointerup" && toward > -FLICK && (Math.abs(dx) > el.offsetWidth / 3 || toward > FLICK);
-      const dir = dx > 0 ? -1 : 1;
-      if (!passed || (edge !== undefined && dir !== -1)) return slide(el, "");
-      haptic();
-      slide(el, `translateX(${-dir * 100}%)`, () => callback.current(dir));
-    };
-
-    el.addEventListener("pointerdown", down);
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-    return () => {
-      el.removeEventListener("pointerdown", down);
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-    };
+      begin: (e) => (edge === undefined || e.clientX <= edge) && !isSliding(el),
+      lock: () => {
+        el.style.transition = "none";
+      },
+      move: (dx) => {
+        shown = edge !== undefined ? Math.max(0, dx) : dx;
+        el.style.transform = `translateX(${shown}px)`;
+      },
+      end: (dx, passed) => {
+        const dir = dx > 0 ? -1 : 1;
+        if (!passed(el.offsetWidth / 3) || (edge !== undefined && dir !== -1)) return snapBack(el, shown);
+        haptic();
+        slide(el, `translateX(${-dir * 100}%)`, () => callback.current(dir));
+      },
+    });
   }, [ref, edge]);
 }
 
@@ -442,79 +478,51 @@ export function useRowSwipe(
     const el = ref.current;
     const row = el?.querySelector<HTMLElement>(".row");
     if (!el || !row || !enabled) return;
-    let start: { x: number; y: number; id: number } | null = null;
-    let locked = false;
-    let dx = 0;
     let shown = 0;
     let swallowClick = false;
-    let samples: { x: number; t: number }[] = [];
 
     const show = (side: "right" | "left" | null) => {
       if (side) el.dataset.swipe = side;
       else delete el.dataset.swipe;
     };
-    const down = (e: PointerEvent) => {
-      swallowClick = false;
-      if (e.pointerType !== "touch" || e.clientX < EDGE || (e.target as Element).closest("input, textarea") || isSliding(row)) return;
-      start = { x: e.clientX, y: e.clientY, id: e.pointerId };
-      locked = false;
-      dx = 0;
-      samples = [{ x: e.clientX, t: e.timeStamp }];
-    };
-    const move = (e: PointerEvent) => {
-      if (!start || e.pointerId !== start.id) return;
-      dx = e.clientX - start.x;
-      samples.push({ x: e.clientX, t: e.timeStamp });
-      while (samples.length > 2 && e.timeStamp - samples[0].t > VELOCITY_WINDOW) samples.shift();
-      if (!locked) {
-        if (Math.abs(e.clientY - start.y) > SLOP && Math.abs(e.clientY - start.y) > Math.abs(dx)) start = null;
-        else if (Math.abs(dx) > SLOP) {
-          locked = true;
-          swallowClick = true;
-          el.setPointerCapture(e.pointerId);
-          row.style.transition = "none";
+    const stop = trackSwipe(el, {
+      begin: (e) => {
+        swallowClick = false;
+        return e.clientX >= EDGE && !(e.target as Element).closest("input, textarea") && !isSliding(row);
+      },
+      lock: () => {
+        swallowClick = true;
+        row.style.transition = "none";
+      },
+      move: (dx) => {
+        // Only towards a side that has an action.
+        const side = dx > 0 ? "right" : "left";
+        shown = current.current?.[side] ? dx : 0;
+        show(shown ? side : null);
+        row.style.transform = `translateX(${shown}px)`;
+      },
+      end: (dx, passed) => {
+        const side = dx > 0 ? "right" : "left";
+        const action = current.current?.[side];
+        if (!action || !passed(row.offsetWidth * ROW_SWIPE_SHARE)) {
+          snapBack(row, shown);
+          setTimeout(() => show(null), transitionMs(row));
+          return;
         }
-        if (!locked) return;
-      }
-      // Only towards a side that has an action.
-      const side = dx > 0 ? "right" : "left";
-      shown = current.current?.[side] ? dx : 0;
-      show(shown ? side : null);
-      row.style.transform = `translateX(${shown}px)`;
-    };
-    const up = (e: PointerEvent) => {
-      if (!start || e.pointerId !== start.id) return;
-      start = null;
-      if (!locked) return;
-      const first = samples[0];
-      const toward = (Math.sign(dx) * (e.clientX - first.x)) / Math.max(1, e.timeStamp - first.t);
-      const side = dx > 0 ? "right" : "left";
-      const action = current.current?.[side];
-      const passed =
-        !!action &&
-        e.type === "pointerup" &&
-        toward > -FLICK &&
-        (Math.abs(dx) > row.offsetWidth * ROW_SWIPE_SHARE || toward > FLICK);
-      if (!passed) {
-        // Already in place: no transition would run to finish a slide.
-        if (shown === 0) resetSlide(row);
-        else slide(row, "");
-        setTimeout(() => show(null), transitionMs(row));
-        return;
-      }
-      haptic();
-      if (side === "left") {
-        slide(row, "translateX(-100%)", () => {
+        haptic();
+        if (side === "left") {
+          slide(row, "translateX(-100%)", () => {
+            action();
+            resetSlide(row);
+            show(null);
+          });
+        } else {
           action();
-          resetSlide(row);
-          show(null);
-        });
-      } else {
-        action();
-        slide(row, "");
-        setTimeout(() => show(null), transitionMs(row));
-      }
-    };
+          slide(row, "");
+          setTimeout(() => show(null), transitionMs(row));
+        }
+      },
+    });
     const click = (e: MouseEvent) => {
       if (!swallowClick) return;
       swallowClick = false;
@@ -522,16 +530,9 @@ export function useRowSwipe(
       e.stopPropagation();
     };
 
-    el.addEventListener("pointerdown", down);
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
     el.addEventListener("click", click, true);
     return () => {
-      el.removeEventListener("pointerdown", down);
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
+      stop();
       el.removeEventListener("click", click, true);
     };
   }, [ref, enabled]);

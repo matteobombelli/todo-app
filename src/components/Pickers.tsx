@@ -309,7 +309,7 @@ export function TimePanel({
       <div className="time-panel__head">
         <span className="time-panel__heading">Hour</span>
         {hour12 && (
-          <div className="segmented time-panel__period" role="radiogroup" aria-label="AM or PM" style={{ "--count": 2, "--index": pm ? 1 : 0 } as CSSProperties}>
+          <div className={`segmented time-panel__period${hour === null ? " segmented--unset" : ""}`} role="radiogroup" aria-label="AM or PM" style={{ "--count": 2, "--index": pm ? 1 : 0 } as CSSProperties}>
             <button type="button" role="radio" aria-checked={hour !== null && !pm} onClick={() => pickPeriod(false)}>
               AM
             </button>

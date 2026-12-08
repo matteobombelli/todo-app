@@ -1,10 +1,23 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
+// Names this build: compiled into the app and published as /build.txt, so src/pwa.tsx can tell a
+// deploy from a worker the browser reinstalled from unchanged files. build.txt must stay out of the
+// precache (globPatterns below) so it is always read from the network.
+const buildId = Date.now().toString(36);
+const buildIdFile: Plugin = {
+  name: "build-id",
+  generateBundle() {
+    this.emitFile({ type: "asset", fileName: "build.txt", source: buildId });
+  },
+};
+
 export default defineConfig({
+  define: { __BUILD_ID__: JSON.stringify(buildId) },
   plugins: [
     react(),
+    buildIdFile,
     VitePWA({
       // src/pwa.tsx registers the worker itself, to pass updateViaCache: "none".
       injectRegister: false,

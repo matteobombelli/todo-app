@@ -24,6 +24,11 @@ function readCachedUser(): User | null {
   }
 }
 
+/** This device's IANA timezone; undefined where the browser can't say. */
+function deviceTimeZone(): string | undefined {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+}
+
 function writeCachedUser(user: User | null): void {
   if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
   else localStorage.removeItem(USER_KEY);
@@ -72,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback(
     async (email: string, password: string, inviteCode: string) => {
-      const body: RegisterBody = { email, password, inviteCode };
+      const body: RegisterBody = { email, password, inviteCode, timezone: deviceTimeZone() };
       setUser((await api<{ user: User }>("/auth/register", { body })).user);
     },
     [setUser],
@@ -94,6 +99,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [setUser],
   );
+
+  // The account's timezone follows this device: the server times reminders on it, and the app shows
+  // this device's clock, so the two must agree. Checked again whenever the app comes back to the
+  // front, which is when a trip (or a second device elsewhere) shows up.
+  const userId = user?.id;
+  const timezone = user?.timezone;
+  useEffect(() => {
+    if (userId === undefined) return;
+    // A zone the server doesn't know is asked once, not on every return to the app.
+    let refused: string | undefined;
+    const sync = () => {
+      const tz = deviceTimeZone();
+      if (document.visibilityState !== "visible" || !tz || tz === timezone || tz === refused) return;
+      // Offline or a server hiccup: the next return to the app tries again.
+      updateSettings({ timezone: tz }).catch((err) => {
+        if (err instanceof ApiError && err.status === 400) refused = tz;
+      });
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, [userId, timezone, updateSettings]);
 
   return (
     <AuthContext.Provider value={{ user, loading, login, register, logout, updateSettings }}>

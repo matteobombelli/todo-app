@@ -1,10 +1,10 @@
 import { useRef, useState, type FormEvent } from "react";
-import { addDays, daysBetween, isDate, isTime, toMinutes } from "../../shared/dates";
+import { addDays, addMinutes, daysBetween, hourLater, isDate, isTime, toMinutes } from "../../shared/dates";
 import type { PaletteKey } from "../../shared/palette";
 import type { Occurrence } from "../../shared/recurrence";
 import { ColorPicker } from "../components/ColorPicker";
 import { followStart, RepeatFields, repeatFromRRule, repeatToRRule, type RepeatForm } from "../components/RepeatFields";
-import { Switch, TextArea } from "../components/Fields";
+import { SaveError, Switch, TextArea } from "../components/Fields";
 import { Modal, useModal } from "../components/Modal";
 import { PickerRow, PickerScope } from "../components/Pickers";
 import { store } from "../data/instance";
@@ -15,14 +15,6 @@ import {
   type EventForm,
   type Scope,
 } from "./eventActions";
-
-/** The date and time `minutes` after `date` at `time`. */
-function shift(date: string, time: string, minutes: number): { date: string; time: string } {
-  const total = toMinutes(time) + minutes;
-  const days = Math.floor(total / 1440);
-  const m = total - days * 1440;
-  return { date: addDays(date, days), time: `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}` };
-}
 
 /** Minutes from the event's start to its end (negative when it ends first). */
 function duration(f: EventForm): number {
@@ -35,12 +27,6 @@ function formatDuration(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
   const hours = minutes / 60;
   return `${Number.isInteger(hours) ? hours : `${Math.floor(hours)}½`} hr`;
-}
-
-/** HH:MM an hour after `time`, stopping at the end of the day. */
-function hourLater(time: string): string {
-  const m = Math.min(toMinutes(time) + 60, 23 * 60 + 59);
-  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
 function initialForm(occurrence: Occurrence | null, date: string, time: string | null | undefined): EventForm {
@@ -140,7 +126,7 @@ export function EventEditor({
       if (!isDate(f.start_date) || !isTime(f.start_time) || !isTime(f.end_time) || !isTime(value)) return { ...f, start_time: value };
       const length = duration(f);
       if (length < 0) return { ...f, start_time: value };
-      const end = shift(f.start_date, value, length);
+      const end = addMinutes(f.start_date, value, length);
       return { ...f, start_time: value, end_date: end.date, end_time: end.time };
     });
   }
@@ -193,7 +179,7 @@ export function EventEditor({
           className="quick"
           aria-pressed={m === length}
           onClick={() => {
-            const end = shift(form.start_date, form.start_time, m);
+            const end = addMinutes(form.start_date, form.start_time, m);
             setForm((f) => ({ ...f, end_date: end.date, end_time: end.time }));
             closePanel();
           }}
@@ -250,15 +236,7 @@ export function EventEditor({
           <div className="group">
             <TextArea className="group__input" aria-label="Notes" placeholder="Notes" rows={3} value={form.notes} onChange={(e) => set("notes", e.target.value)} />
           </div>
-          {error && (
-            <div className="form__error" role="alert">
-              <p>{error}</p>
-              {/* Closing keeps trying to save; this is the way out without fixing the form. */}
-              <button type="button" className="button--plain" onClick={close}>
-                Discard changes
-              </button>
-            </div>
-          )}
+          {error && <SaveError error={error} onDiscard={close} />}
           {occurrence && (
             <div className="group">
               <button type="button" className="group__button group__button--danger" onClick={onDelete}>

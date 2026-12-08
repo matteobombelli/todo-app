@@ -43,19 +43,37 @@ describe("sync and mutations", () => {
     expect((await jsonRequest("/mutations", "POST", { mutations: [] })).status).toBe(401);
   });
 
-  it("applies upserts in order and returns increasing seqs", async () => {
+  it("applies a batch in order under one seq", async () => {
     const cookie = await login();
     const l = list();
     const i = item(l.id, { due_date: "2026-09-22", due_time: "09:00" });
     const results = await mutate(cookie, [upsert("lists", l), upsert("items", i)]);
     expect(results.map((r) => r.status)).toEqual(["applied", "applied"]);
-    expect(results.map((r) => (r.status === "applied" ? r.seq : 0))).toEqual([1, 2]);
+    expect(results.map((r) => (r.status === "applied" ? r.seq : 0))).toEqual([1, 1]);
 
     const s = await sync(cookie);
-    expect(s.cursor).toBe(2);
+    expect(s.cursor).toBe(1);
     expect(s.lists).toEqual([{ ...l, created_at: expect.any(Number), updated_at: expect.any(Number), seq: 1, deleted_at: null }]);
-    expect(s.items[0]).toMatchObject({ ...i, seq: 2 });
+    expect(s.items[0]).toMatchObject({ ...i, seq: 1 });
     expect(s.events).toEqual([]);
+
+    const later = await mutate(cookie, [upsert("lists", { ...l, name: "Renamed" })]);
+    expect(later[0]).toMatchObject({ status: "applied", seq: 2 });
+  });
+
+  it("applies the rest of a batch around a rejected op", async () => {
+    const cookie = await login();
+    const l = list();
+    const kept = item(l.id, { title: "Kept" });
+    const ops = [upsert("lists", l), upsert("items", item(crypto.randomUUID(), { title: "Orphan" })), upsert("items", kept)];
+    const results = await mutate(cookie, ops);
+    expect(results.map((r) => r.status)).toEqual(["applied", "rejected", "applied"]);
+    const s = await sync(cookie);
+    expect(s.lists.map((x) => x.id)).toEqual([l.id]);
+    expect(s.items.map((x) => x.title)).toEqual(["Kept"]);
+    // Sent again (the client retries a batch whose answer it never saw): nothing is applied twice.
+    expect((await mutate(cookie, ops)).map((r) => r.status)).toEqual(["applied", "rejected", "applied"]);
+    expect((await sync(cookie)).cursor).toBe(s.cursor);
   });
 
   it("returns only rows past the cursor, including tombstones", async () => {
@@ -67,7 +85,7 @@ describe("sync and mutations", () => {
 
     await mutate(cookie, [upsert("lists", { ...a, name: "A2" }), del("lists", b.id)]);
     const next = await sync(cookie, first.cursor);
-    expect(next.cursor).toBe(first.cursor + 2);
+    expect(next.cursor).toBe(first.cursor + 1);
     expect(next.lists.map((l) => [l.name, l.deleted_at === null])).toEqual([
       ["A2", true],
       ["B", false],

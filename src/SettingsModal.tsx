@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { EVENT_REMINDER_MINUTES, GOAL_REMINDER_TIMES, ITEM_REMINDER_TIMES, type SettingsBody } from "../shared/api";
 import { useAuth } from "./auth/AuthProvider";
@@ -19,18 +19,6 @@ const PUSH_HINTS: Record<PushState, string> = {
 export function SettingsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { user, logout, updateSettings } = useAuth();
   const navigate = useNavigate();
-  // The saved zone is always offered, even when this browser lists it under another name (UTC,
-  // Asia/Kolkata as Asia/Calcutta) or can't list zones at all (Safari before 15.4): a select whose
-  // value isn't an option shows the first one instead.
-  const zones = useMemo(() => {
-    let all: string[] = [];
-    try {
-      all = Intl.supportedValuesOf("timeZone");
-    } catch {
-      // Older browsers: only the saved zone.
-    }
-    return user && !all.includes(user.timezone) ? [user.timezone, ...all] : all;
-  }, [user]);
   const [error, setError] = useState<string | null>(null);
   const [confirmDialog, confirm] = useConfirm();
   const [push, setPush] = useState<PushState | null>(null);
@@ -90,18 +78,14 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       <div className="form">
         <section>
           <div className="group">
-            <label className="group__row">
+            <div className="group__row">
               <span className="group__name">Timezone</span>
-              <select value={user.timezone} onChange={(e) => void onSettings({ timezone: e.target.value })}>
-                {zones.map((z) => (
-                  <option key={z}>{z}</option>
-                ))}
-              </select>
-            </label>
+              <span className="group__value">{user.timezone}</span>
+            </div>
           </div>
           <span className="group-hint">
-            Used by Claude to know what "today" is, to time reminders, and for which days goal effort can be logged.
-            Otherwise the app uses this device's clock.
+            Follows the device you last opened the app on. Used to time reminders, by Claude to know what "today" is,
+            and for which days goal effort can be logged.
           </span>
         </section>
         <section>

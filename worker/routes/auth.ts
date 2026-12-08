@@ -31,7 +31,7 @@ export function registerAuthRoutes(r: Router): void {
     const user: User = {
       id: newId(),
       email: body.email,
-      timezone: DEFAULT_TIMEZONE,
+      timezone: body.timezone ?? DEFAULT_TIMEZONE,
       event_reminder_minutes: 0,
       item_reminder_time: DEFAULT_ITEM_REMINDER_TIME,
       goal_reminder_time: DEFAULT_GOAL_REMINDER_TIME,

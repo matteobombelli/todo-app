@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { DEFAULT_TIMEZONE } from "../../shared/api";
 import { buildAgenda, type ExternalEvent } from "../../shared/agenda";
-import { addDays, daysBetween, nowIn, toMinutes } from "../../shared/dates";
+import { addDays, addMinutes, daysBetween, nowIn, toMinutes } from "../../shared/dates";
 import {
   CHILDREN,
   EventExceptionFields,
@@ -584,13 +584,6 @@ export interface ScheduleInput {
   end_time?: string | null;
 }
 
-function shift(date: string, time: string, minutes: number): { date: string; time: string } {
-  const total = toMinutes(time) + minutes;
-  const days = Math.floor(total / (24 * 60));
-  const rest = total - days * 24 * 60;
-  return { date: addDays(date, days), time: `${String(Math.floor(rest / 60)).padStart(2, "0")}:${String(rest % 60).padStart(2, "0")}` };
-}
-
 /**
  * Fills a schedule from partial input over a base (the event or occurrence being changed). Without
  * a start time it is all-day. A timed event without an end time keeps the base's duration, or
@@ -614,7 +607,7 @@ function completeSchedule(input: ScheduleInput, base?: ScheduleInput) {
     base && !base.all_day && base.start_date && base.start_time && base.end_date && base.end_time
       ? daysBetween(base.start_date, base.end_date) * 24 * 60 + toMinutes(base.end_time) - toMinutes(base.start_time)
       : 60;
-  const end = shift(start_date, start_time, duration);
+  const end = addMinutes(start_date, start_time, duration);
   return { all_day, start_date, start_time, end_date: input.end_date ?? end.date, end_time: end.time };
 }
 

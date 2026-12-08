@@ -6,10 +6,9 @@ import { paletteVar } from "../components/ColorPicker";
 import { useSortable } from "../components/gestures";
 import { useMenu } from "../components/Menu";
 import { setNavDirection } from "../components/motion";
-import { removeWithUndo } from "../components/UndoToast";
 import { useData, useLists } from "../data/hooks";
 import { store } from "../data/instance";
-import { ListEditor } from "./ListEditor";
+import { deleteList, ListEditor } from "./ListEditor";
 
 /**
  * Every list with its counts, reordered by long-press and drag. `compact` is the sidebar version:
@@ -60,7 +59,7 @@ export function ListRows({ compact }: { compact?: boolean }) {
                       label: "Delete List",
                       icon: Trash2,
                       destructive: true,
-                      onSelect: () => removeWithUndo("lists", list.id, `Deleted "${list.name}"`),
+                      onSelect: () => deleteList(list),
                     },
                   ])
                 }
@@ -87,7 +86,7 @@ export function ListRows({ compact }: { compact?: boolean }) {
         })}
       </ul>
       {menu}
-      {editing && <ListEditor list={editing} nextSortOrder={editing.sort_order} onClose={() => setEditing(null)} />}
+      {editing && <ListEditor list={editing} onClose={() => setEditing(null)} />}
     </>
   );
 }

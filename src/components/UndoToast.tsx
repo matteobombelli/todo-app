@@ -1,6 +1,7 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Entity } from "../../shared/entities";
 import { store } from "../data/instance";
+import { usePresence } from "./motion";
 
 /** How long a deletion can be undone before it is written. */
 export const UNDO_MS = 5000;
@@ -57,15 +58,20 @@ export function UndoToast() {
     },
     () => current,
   );
-  if (!toast) return null;
+  // The toast on screen: the current one, or the last while it animates out.
+  const [shown, setShown] = useState(toast);
+  if (toast && toast !== shown) setShown(toast);
+  const el = useRef<HTMLDivElement>(null);
+  const present = usePresence(toast !== null, el);
+  if (!present || !shown) return null;
   return (
-    <div key={toast.key} className="toast" role="status">
-      <span className="toast__message">{toast.message}</span>
+    <div ref={el} key={shown.key} className={`toast${toast ? "" : " toast--closing"}`} role="status" inert={!toast}>
+      <span className="toast__message">{shown.message}</span>
       <button
         type="button"
         className="button--secondary"
         onClick={() => {
-          toast.undo();
+          shown.undo();
           set(null);
         }}
       >
