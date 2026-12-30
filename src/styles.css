@@ -93,6 +93,29 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Since iOS 26, an installed app's top 40pt or so is blurred under the status bar, over the page's
+   buttons. No meta tag turns that off: WebKit only leaves it out when the box it finds at the top
+   edge is fixed, near full width, over 10px tall and has a background colour, which the status bar
+   then takes. This is that box. Its background is clipped to text it doesn't have, so it paints
+   nothing. In index.html, so every screen has it from the first paint. */
+.status-strip {
+  display: none;
+}
+
+@media (display-mode: standalone) {
+  .status-strip {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 100;
+    height: max(env(safe-area-inset-top), 11px);
+    background-color: var(--bg);
+    -webkit-background-clip: text;
+    background-clip: text;
+    pointer-events: none;
+  }
+}
+
 /* App-like touch: no double-tap zoom, text selection or long-press callouts on controls. */
 button,
 a,
