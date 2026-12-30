@@ -32,6 +32,19 @@ describe("placeBars", () => {
       ["d", 2, 2, 2],
     ]);
   });
+
+  it("places connections' events after one's own, in the gaps they leave", () => {
+    const bars = placeBars(
+      [
+        { id: "theirs-long", start_date: "2026-09-14", end_date: "2026-09-16", peer: true },
+        { id: "theirs-early", start_date: "2026-09-14", end_date: "2026-09-14", peer: true },
+        { id: "mine", start_date: "2026-09-15", end_date: "2026-09-15" },
+      ],
+      "2026-09-14",
+      7,
+    );
+    expect(Object.fromEntries(bars.map((b) => [b.item.id, b.lane]))).toEqual({ mine: 0, "theirs-long": 1, "theirs-early": 0 });
+  });
 });
 
 describe("placeBlocks", () => {

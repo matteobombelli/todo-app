@@ -2,6 +2,7 @@ import { CalendarDays, CloudOff, ListTodo, Plus, RefreshCw, Settings, Target, Tr
 import { createContext, useContext, useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { useAuth } from "./auth/AuthProvider";
+import { ConnectionsProvider } from "./connections/ConnectionsProvider";
 import { IconButton } from "./components/IconButton";
 import { setNavDirection } from "./components/motion";
 import { Spinner } from "./components/Spinner";
@@ -154,7 +155,15 @@ export default function Shell() {
               <IconButton icon={Settings} label="Settings" onClick={() => setSettingsOpen(true)} />
             </div>
           </header>
-          <main className="shell__main">{loaded ? <Outlet /> : <Spinner />}</main>
+          <main className="shell__main">
+            {loaded ? (
+              <ConnectionsProvider key={userId}>
+                <Outlet />
+              </ConnectionsProvider>
+            ) : (
+              <Spinner />
+            )}
+          </main>
           <Tabs className="tabs tabs--bottom" />
         </div>
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />

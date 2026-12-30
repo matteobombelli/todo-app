@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import type { ExternalEvent } from "../../shared/agenda";
 import { addDays } from "../../shared/dates";
 import type { Item, List } from "../../shared/entities";
@@ -7,6 +7,7 @@ import { STD_COLOR } from "../../shared/palette";
 import type { Occurrence } from "../../shared/recurrence";
 import { paletteVar } from "../components/ColorPicker";
 import { formatLongDate, formatShortWeekday } from "../format";
+import type { PeerEvent } from "./data";
 import { monthWeeks, placeBars } from "./layout";
 
 const MAX_LANES = 3;
@@ -19,6 +20,7 @@ interface Bar {
   label: string;
   color: string;
   hatched: boolean;
+  peer: boolean;
 }
 
 export function MonthView({
@@ -26,6 +28,7 @@ export function MonthView({
   today,
   occurrences,
   external,
+  peerEvents,
   items,
   lists,
   onSelect,
@@ -34,6 +37,7 @@ export function MonthView({
   today: string;
   occurrences: Occurrence[];
   external: ExternalEvent[];
+  peerEvents: PeerEvent[];
   items: Item[];
   lists: Readonly<Record<string, List>>;
   onSelect: (date: string) => void;
@@ -50,6 +54,7 @@ export function MonthView({
         label: o.title,
         color: paletteVar(o.color),
         hatched: false,
+        peer: false,
       })),
       ...external.map((e) => ({
         key: e.id,
@@ -58,9 +63,19 @@ export function MonthView({
         label: e.title,
         color: STD_COLOR,
         hatched: e.status === "proposed",
+        peer: false,
+      })),
+      ...peerEvents.map((e) => ({
+        key: e.id,
+        start_date: e.start_date,
+        end_date: e.end_date,
+        label: e.title,
+        color: paletteVar(e.owner.color),
+        hatched: false,
+        peer: true,
       })),
     ],
-    [occurrences, external],
+    [occurrences, external, peerEvents],
   );
 
   const dotsByDate = useMemo(() => {
@@ -121,8 +136,8 @@ export function MonthView({
               .map((b) => (
                 <span
                   key={b.item.key}
-                  className={`month__bar${b.item.hatched ? " hatched" : ""}`}
-                  style={{ gridColumn: `${b.startCol + 1} / ${b.endCol + 2}`, gridRow: b.lane + 2, backgroundColor: b.item.color }}
+                  className={`month__bar${b.item.hatched ? " hatched" : ""}${b.item.peer ? " peer-event" : ""}`}
+                  style={{ gridColumn: `${b.startCol + 1} / ${b.endCol + 2}`, gridRow: b.lane + 2, "--event": b.item.color } as CSSProperties}
                   aria-hidden="true"
                 >
                   {b.item.label}

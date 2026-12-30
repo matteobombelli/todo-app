@@ -88,10 +88,13 @@ export function hourLater(time: string): string {
   return fromMinutes(Math.min(toMinutes(time) + 60, 1439));
 }
 
-/** Today's date and the current time on the wall clock of an IANA timezone. */
-export function nowIn(timeZone: string, at = new Date()): { date: string; time: string } {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-CA", {
+// Building a formatter is the slow part, and converting a calendar's worth of events uses the same few.
+const clocks = new Map<string, Intl.DateTimeFormat>();
+
+function clockIn(timeZone: string): Intl.DateTimeFormat {
+  let clock = clocks.get(timeZone);
+  if (!clock) {
+    clock = new Intl.DateTimeFormat("en-CA", {
       timeZone,
       year: "numeric",
       month: "2-digit",
@@ -99,11 +102,30 @@ export function nowIn(timeZone: string, at = new Date()): { date: string; time: 
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",
-    })
-      .formatToParts(at)
-      .map((p) => [p.type, p.value]),
-  );
+    });
+    clocks.set(timeZone, clock);
+  }
+  return clock;
+}
+
+/** Today's date and the current time on the wall clock of an IANA timezone. */
+export function nowIn(timeZone: string, at = new Date()): { date: string; time: string } {
+  const parts = Object.fromEntries(clockIn(timeZone).formatToParts(at).map((p) => [p.type, p.value]));
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
+}
+
+/** What a clock in timezone `to` shows when one in `from` shows `time` on `date`. */
+export function convertTime(date: string, time: string, from: string, to: string): { date: string; time: string } {
+  if (from === to) return { date, time };
+  const instant = (d: string, t: string) => toDayNumber(d) * DAY_MS + toMinutes(t) * 60_000;
+  const wall = instant(date, time);
+  let at = wall;
+  // The second pass reads the offset again at the corrected instant, which may be across a DST change.
+  for (let i = 0; i < 2; i++) {
+    const shown = nowIn(from, new Date(at));
+    at += wall - instant(shown.date, shown.time);
+  }
+  return nowIn(to, new Date(at));
 }
 
 export function isTimeZone(tz: string): boolean {

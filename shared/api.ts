@@ -6,7 +6,7 @@ export const API_PREFIX = "/api";
 // Also the users.timezone column default in migrations/0001_init.sql.
 export const DEFAULT_TIMEZONE = "America/Los_Angeles";
 
-const Email = z.string().trim().toLowerCase().pipe(z.email());
+export const Email = z.string().trim().toLowerCase().pipe(z.email());
 const Password = z.string().min(8).max(200);
 
 // Body types are the wire (input) shape, i.e. what a client sends.

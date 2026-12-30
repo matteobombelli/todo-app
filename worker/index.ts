@@ -4,6 +4,7 @@ import { json } from "./http";
 import { mcpApiHandler } from "./mcp";
 import { handleAuthorize } from "./routes/authorize";
 import { registerAuthRoutes } from "./routes/auth";
+import { registerConnectionRoutes } from "./routes/connections";
 import { registerPushRoutes } from "./routes/push";
 import { CONNECT_PATH, handleConnect } from "./routes/connect";
 import { registerStdRoutes } from "./routes/std";
@@ -22,6 +23,7 @@ registerAuthRoutes(router);
 registerSyncRoutes(router);
 registerStdRoutes(router);
 registerPushRoutes(router);
+registerConnectionRoutes(router);
 
 const app: ExportedHandler<Env> = {
   async fetch(request, env, ctx): Promise<Response> {

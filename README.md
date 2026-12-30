@@ -10,6 +10,13 @@ npm run dev                      # http://localhost:8787, sign up at /signup wit
 npm test
 ```
 
+## Connections
+
+The people button on the calendar asks another account, by email, to connect. Once they accept, each
+sees the other's events (title, times and notes) on their own calendar, read-only and converted to their
+timezone. To-dos, goals and Save the Date's dates are never shared, and Claude isn't given connections'
+events. Either side can disconnect, which stops it both ways.
+
 ## Connect Claude
 
 In claude.ai, add a custom connector with the URL `https://todo.matteob.dev/mcp`. Claude registers

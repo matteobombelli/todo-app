@@ -328,6 +328,23 @@ button:disabled {
   opacity: 0.55;
 }
 
+/* Something waiting behind the button. */
+.icon-btn--dot {
+  position: relative;
+}
+
+.icon-btn--dot::before {
+  content: "";
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
 /* Tooltip from the label, for pointers that hover. Shows late, hides at once. */
 @media (hover: hover) {
   .icon-btn {
@@ -1924,6 +1941,30 @@ div.form__error p {
 
 .details dd {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.details__owner .dot {
+  margin-right: 0.4rem;
+}
+
+.details__notes {
+  white-space: pre-wrap;
+}
+
+/* Connections */
+
+.connection__email {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connection__decline {
+  color: var(--danger);
 }
 
 /* Auth pages */
@@ -2146,24 +2187,33 @@ div.form__error p {
   letter-spacing: 0.01em;
 }
 
-/* Phones: the add button shares the title's line, the nav and view switcher get the next. */
+/* Phones: the buttons share the title's line, the nav and view switcher get the next. The title's
+   basis leaves room for the buttons with the sync indicator among them, so it can't push one of them
+   down when it appears; the title grows into that room the rest of the time. */
 @media (max-width: 719px) {
   .cal-header {
     padding-top: 0.25rem;
   }
 
   .cal-header__title {
-    flex-basis: calc(100% - 5.75rem);
+    flex-basis: calc(100% - 8rem);
     order: -3;
-    font-size: 1.75rem;
+    font-size: 1.625rem;
   }
 
   .cal-header .shell-actions {
     order: -2;
   }
 
+  .cal-header__connections,
   .cal-header__add {
     order: -1;
+    margin-left: -0.5rem;
+  }
+
+  /* Its icon, rather than the space around it, lines up with the page's edge. */
+  .cal-header__add {
+    margin-right: -0.5rem;
   }
 }
 
@@ -2410,6 +2460,7 @@ div.form__error p {
   margin: 1px 2px;
   padding: 0 0.3rem;
   border-radius: 4px;
+  background-color: var(--event);
   color: var(--on-color);
   font-size: 0.68rem;
   line-height: calc(1.15rem - 2px);
@@ -2514,6 +2565,7 @@ div.form__error p {
 .tgrid__bar,
 .tgrid__block {
   border: 0;
+  background-color: var(--event);
   color: var(--on-color);
   font-weight: 400;
   font-size: 0.72rem;
@@ -2626,6 +2678,20 @@ div.form__error p {
 
 .tgrid__block-time {
   opacity: 0.85;
+}
+
+/* A connection's event: tinted in their colour with an edge of it, where one's own are filled. */
+.peer-event {
+  padding-left: 0.45rem;
+  background-color: color-mix(in srgb, var(--event) 20%, var(--bg));
+  box-shadow:
+    inset 3px 0 0 var(--event),
+    0 0 0 1px var(--bg);
+  color: var(--fg);
+}
+
+.tgrid__owner {
+  color: var(--muted);
 }
 
 .tgrid__marker {

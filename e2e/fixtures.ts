@@ -130,14 +130,16 @@ export async function swipe(page: Page, target: Locator, dx: number): Promise<vo
   await cdp.detach();
 }
 
+/** Signs up a fresh user; the session cookie lands in the page's context. */
+export async function signUp(page: Page): Promise<Account> {
+  const account = { email: `e2e-${randomUUID()}@example.test`, password: `pw-${randomUUID()}` };
+  const res = await page.request.post("/api/auth/register", { data: { ...account, inviteCode: inviteCode() } });
+  expect(res.status(), await res.text()).toBe(201);
+  return account;
+}
+
 export const test = base.extend<{ account: Account }>({
-  // Signs up a fresh user; the session cookie lands in the page's context.
-  account: async ({ page }, use) => {
-    const account = { email: `e2e-${randomUUID()}@example.test`, password: `pw-${randomUUID()}` };
-    const res = await page.request.post("/api/auth/register", { data: { ...account, inviteCode: inviteCode() } });
-    expect(res.status(), await res.text()).toBe(201);
-    await use(account);
-  },
+  account: async ({ page }, use) => use(await signUp(page)),
 });
 
 export { expect };

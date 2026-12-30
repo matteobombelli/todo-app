@@ -47,6 +47,14 @@ export function formatDayRange(from: string, to: string, today: string): string 
   return `${monthDay.format(utc(from))} – ${end}${year}`;
 }
 
+/** When a dated entry is, in full; its end may have a time where its start has none. */
+export function formatWhen(e: { start_date: string; start_time: string | null; end_date: string; end_time: string | null }): string {
+  const start = formatLongDate(e.start_date) + (e.start_time ? `, ${formatTime(e.start_time)}` : "");
+  if (e.start_date !== e.end_date) return `${start} to ${formatLongDate(e.end_date)}${e.end_time ? `, ${formatTime(e.end_time)}` : ""}`;
+  if (!e.end_time) return start;
+  return start + (e.start_time ? ` to ${formatTime(e.end_time)}` : `, until ${formatTime(e.end_time)}`);
+}
+
 /** "Oct 6", with the year when it is not this year's. */
 export function formatShortDate(date: string, today: string): string {
   return date.slice(0, 4) === today.slice(0, 4) ? monthDay.format(utc(date)) : withYear.format(utc(date));

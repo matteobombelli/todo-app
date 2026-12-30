@@ -271,7 +271,9 @@ export function expandOccurrences(
   return out.sort(compareOccurrences);
 }
 
-export function compareOccurrences(a: Occurrence, b: Occurrence): number {
+type Placed = Pick<Occurrence, "start_date" | "all_day" | "start_time" | "title">;
+
+export function compareOccurrences(a: Placed, b: Placed): number {
   return (
     a.start_date.localeCompare(b.start_date) ||
     Number(b.all_day) - Number(a.all_day) ||

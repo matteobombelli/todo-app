@@ -34,6 +34,7 @@ interface Schema extends DBSchema {
   goal_entries: { key: string; value: EntityRecord["goal_entries"] };
   outbox: { key: number; value: OutboxEntry };
   meta: { key: string; value: unknown };
+  /** Answers kept for offline: Save the Date's dates by range, and connections with their events. */
   std_cache: { key: string; value: unknown };
 }
 

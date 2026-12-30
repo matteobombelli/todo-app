@@ -12,6 +12,8 @@ export function monthWeeks(date: string): string[] {
 export interface Span {
   start_date: string;
   end_date: string;
+  /** Someone else's: placed once the rest are, so it never takes a lane from them. */
+  peer?: boolean;
 }
 
 export interface PlacedBar<T> {
@@ -33,12 +35,12 @@ export function placeBars<T extends Span>(items: T[], rowStart: string, days: nu
       endCol: Math.min(days - 1, daysBetween(rowStart, item.end_date)),
     }))
     // Longer spans first at the same start, so they take the upper lanes.
-    .sort((a, b) => a.startCol - b.startCol || b.endCol - a.endCol);
-  const laneEnds: number[] = [];
+    .sort((a, b) => Number(a.item.peer ?? false) - Number(b.item.peer ?? false) || a.startCol - b.startCol || b.endCol - a.endCol);
+  const lanes: { startCol: number; endCol: number }[][] = [];
   return visible.map((bar) => {
-    let lane = laneEnds.findIndex((end) => end < bar.startCol);
-    if (lane === -1) lane = laneEnds.length;
-    laneEnds[lane] = bar.endCol;
+    let lane = lanes.findIndex((taken) => taken.every((t) => t.endCol < bar.startCol || t.startCol > bar.endCol));
+    if (lane === -1) lane = lanes.push([]) - 1;
+    lanes[lane].push(bar);
     return { ...bar, lane };
   });
 }

@@ -1,4 +1,4 @@
-import { CalendarPlus, ChevronLeft, ChevronRight, ExternalLink, Info, ListPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, ExternalLink, Info, ListPlus, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { useSearchParams } from "react-router";
 import type { ExternalEvent } from "../../shared/agenda";
@@ -6,6 +6,8 @@ import { addDays, addMonths, isDate, weekStart } from "../../shared/dates";
 import type { Item, List } from "../../shared/entities";
 import type { Occurrence } from "../../shared/recurrence";
 import { STD_APP_URL } from "../../shared/std";
+import { ConnectionsSheet } from "../connections/ConnectionsSheet";
+import { useConnections } from "../connections/ConnectionsProvider";
 import { useDatePicker } from "../components/DatePicker";
 import { isSliding, resetSlide, slide, useShortcuts, useSwipe } from "../components/gestures";
 import { IconButton } from "../components/IconButton";
@@ -16,12 +18,13 @@ import { formatDayRange, formatLongDate, formatMonthYear, formatTime } from "../
 import { ItemEditor } from "../todo/ItemEditor";
 import { itemMenu } from "../todo/itemMenu";
 import { AgendaPanel, type CalendarHandlers, type CalendarTarget } from "./AgendaPanel";
-import { useOccurrences, useStdDates } from "./data";
+import { useOccurrences, usePeerEvents, useStdDates, type PeerEvent } from "./data";
 import { EventEditor, ScopeDialog } from "./EventEditor";
 import { deleteEvent } from "./eventActions";
 import { monthWeeks } from "./layout";
 import { MonthView } from "./MonthView";
 import { ShellActions } from "../Shell";
+import { SharedEventSheet } from "./SharedEventSheet";
 import { StdSheet } from "./StdSheet";
 import { TimeGrid } from "./TimeGrid";
 
@@ -89,6 +92,7 @@ function Period({
   const { from, to } = range(view, date);
   const occurrences = useOccurrences(from, to);
   const external = useStdDates(from, to);
+  const peerEvents = usePeerEvents(from, to);
   const position = offset === 0 ? "" : offset < 0 ? " period--prev" : " period--next";
 
   return (
@@ -100,11 +104,12 @@ function Period({
             today={now.date}
             occurrences={occurrences}
             external={external}
+            peerEvents={peerEvents}
             items={items}
             lists={lists}
             onSelect={onSelect}
           />
-          <AgendaPanel key={date} date={date} now={now} occurrences={occurrences} external={external} handlers={handlers} />
+          <AgendaPanel key={date} date={date} now={now} occurrences={occurrences} external={external} peerEvents={peerEvents} handlers={handlers} />
         </div>
       ) : (
         <TimeGrid
@@ -113,6 +118,7 @@ function Period({
           now={now}
           occurrences={occurrences}
           external={external}
+          peerEvents={peerEvents}
           items={items}
           lists={lists}
           handlers={handlers}
@@ -128,7 +134,9 @@ type Editing =
   | { kind: "event"; occurrence: Occurrence | null; date?: string; time?: string | null }
   | { kind: "item"; item: Item }
   | { kind: "new-item"; date: string; time: string | null }
-  | { kind: "external"; event: ExternalEvent };
+  | { kind: "external"; event: ExternalEvent }
+  | { kind: "peer"; event: PeerEvent }
+  | { kind: "connections" };
 
 export default function CalendarPage() {
   const now = useNow();
@@ -140,6 +148,7 @@ export default function CalendarPage() {
   const track = useRef<HTMLDivElement>(null);
   const { items, lists } = useData().tables;
   const allLists = useLists();
+  const requests = useConnections().connections.filter((c) => c.status === "incoming").length;
   const itemList = useMemo(() => Object.values(items), [items]);
   const [menu, showMenu] = useMenu();
   const [datePicker, pickDate] = useDatePicker();
@@ -189,6 +198,7 @@ export default function CalendarPage() {
   const handlers: CalendarHandlers = {
     onEvent: (occurrence) => setEditing({ kind: "event", occurrence }),
     onExternal: (event) => setEditing({ kind: "external", event }),
+    onPeer: (event) => setEditing({ kind: "peer", event }),
     onItem: (item) => setEditing({ kind: "item", item }),
     onMenu: (e, target) => showMenu(e, entryMenu(target)),
   };
@@ -203,6 +213,10 @@ export default function CalendarPage() {
         { label: "Details", icon: Info, onSelect: () => setEditing({ kind: "external", event }) },
         { label: "Open Save the Date", icon: ExternalLink, onSelect: () => window.open(STD_APP_URL, "_blank", "noreferrer") },
       ];
+    }
+    if (target.kind === "peer") {
+      const { event } = target;
+      return [{ label: "Details", icon: Info, onSelect: () => setEditing({ kind: "peer", event }) }];
     }
     const { occurrence } = target;
     return [
@@ -241,6 +255,13 @@ export default function CalendarPage() {
           ))}
         </div>
         <ShellActions />
+        <IconButton
+          icon={Users}
+          label={requests ? `Connections, ${requests} request${requests === 1 ? "" : "s"}` : "Connections"}
+          ariaHasPopup="dialog"
+          onClick={() => setEditing({ kind: "connections" })}
+          className={`cal-header__connections${requests ? " icon-btn--dot" : ""}`}
+        />
         <IconButton icon={Plus} label="New event or to-do" ariaHasPopup="menu" onClick={(e) => showMenu(e, newEntries(date))} className="cal-header__add" />
       </div>
 
@@ -279,6 +300,8 @@ export default function CalendarPage() {
         />
       )}
       {editing?.kind === "external" && <StdSheet event={editing.event} onClose={() => setEditing(null)} />}
+      {editing?.kind === "peer" && <SharedEventSheet event={editing.event} onClose={() => setEditing(null)} />}
+      {editing?.kind === "connections" && <ConnectionsSheet onClose={() => setEditing(null)} />}
       {deleting && <ScopeDialog verb="Delete" onPick={(scope) => void deleteEvent(deleting, scope)} onClose={() => setDeleting(null)} />}
       {menu}
       {datePicker}

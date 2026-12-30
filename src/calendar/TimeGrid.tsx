@@ -1,5 +1,6 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { ExternalEvent } from "../../shared/agenda";
+import { connectionName } from "../../shared/connections";
 import { addDays, fromMinutes, hourLater, toMinutes } from "../../shared/dates";
 import type { Item, List } from "../../shared/entities";
 import type { Now } from "../../shared/items";
@@ -8,18 +9,21 @@ import type { Occurrence } from "../../shared/recurrence";
 import { paletteVar } from "../components/ColorPicker";
 import { formatHour, formatShortWeekday, formatTime } from "../format";
 import type { CalendarHandlers, CalendarTarget } from "./AgendaPanel";
-import { placeBars, placeBlocks, type TimedSpan } from "./layout";
+import type { PeerEvent } from "./data";
+import { placeBars, placeBlocks, type Span, type TimedSpan } from "./layout";
 
 const HOUR_PX = 48;
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
-/** An event or a Save the Date entry as the grid draws it: a bar in the all-day row or a timed block. */
-interface Entry extends TimedSpan {
+/** An event, a Save the Date entry or a connection's event as the grid draws it: a bar in the all-day row or a timed block. */
+interface Entry extends Span, TimedSpan {
   key: string;
   title: string;
   color: string;
   hatched: boolean;
   target: CalendarTarget;
+  /** What the connection whose event this is goes by. */
+  owner?: string;
 }
 
 /** The 7-day and Day views: an all-day row, then an hourly grid of timed events and items. */
@@ -29,6 +33,7 @@ export function TimeGrid({
   now,
   occurrences,
   external,
+  peerEvents,
   items,
   lists,
   handlers,
@@ -40,6 +45,7 @@ export function TimeGrid({
   now: Now;
   occurrences: Occurrence[];
   external: ExternalEvent[];
+  peerEvents: PeerEvent[];
   items: Item[];
   lists: Readonly<Record<string, List>>;
   handlers: CalendarHandlers;
@@ -84,9 +90,29 @@ export function TimeGrid({
       // Without a later end time on the same day, show it as an hour.
       else blocks.push({ ...entry, end_time: e.end_time && e.end_time > e.start_time ? e.end_time : hourLater(e.start_time) });
     }
+    for (const e of peerEvents) {
+      (e.all_day ? bars : blocks).push({
+        key: e.id,
+        title: e.title,
+        color: paletteVar(e.owner.color),
+        hatched: false,
+        start_date: e.start_date,
+        start_time: e.start_time,
+        end_date: e.end_date,
+        end_time: e.end_time,
+        target: { kind: "peer", event: e },
+        owner: connectionName(e.owner),
+        peer: true,
+      });
+    }
     return { bars, blocks };
-  }, [occurrences, external]);
-  const open = (t: CalendarTarget) => (t.kind === "event" ? handlers.onEvent(t.occurrence) : t.kind === "external" ? handlers.onExternal(t.event) : handlers.onItem(t.item));
+  }, [occurrences, external, peerEvents]);
+  const open = (t: CalendarTarget) => {
+    if (t.kind === "event") handlers.onEvent(t.occurrence);
+    else if (t.kind === "external") handlers.onExternal(t.event);
+    else if (t.kind === "peer") handlers.onPeer(t.event);
+    else handlers.onItem(t.item);
+  };
 
   const placedBars = placeBars(bars, start, days);
   const lanes = placedBars.reduce((n, b) => Math.max(n, b.lane + 1), 0);
@@ -121,12 +147,13 @@ export function TimeGrid({
           <button
             key={item.key}
             type="button"
-            className={`tgrid__bar${item.hatched ? " hatched" : ""}`}
-            style={{ gridColumn: `${startCol + 2} / ${endCol + 3}`, gridRow: lane + 1, backgroundColor: item.color }}
+            className={`tgrid__bar${item.hatched ? " hatched" : ""}${item.peer ? " peer-event" : ""}`}
+            style={{ gridColumn: `${startCol + 2} / ${endCol + 3}`, gridRow: lane + 1, "--event": item.color } as CSSProperties}
             onClick={() => open(item.target)}
             onContextMenu={(e) => handlers.onMenu(e, item.target)}
           >
             {item.title}
+            {item.owner && <span className="tgrid__owner"> {item.owner}</span>}
           </button>
         ))}
         {dates.map((d, i) => {
@@ -180,19 +207,22 @@ export function TimeGrid({
                 <button
                   key={item.key}
                   type="button"
-                  className={`tgrid__block${item.hatched ? " hatched" : ""}`}
-                  style={{
-                    top: (top / 60) * HOUR_PX,
-                    height: ((bottom - top) / 60) * HOUR_PX,
-                    left: `${(column / columns) * 100}%`,
-                    width: `${100 / columns}%`,
-                    backgroundColor: item.color,
-                  }}
+                  className={`tgrid__block${item.hatched ? " hatched" : ""}${item.peer ? " peer-event" : ""}`}
+                  style={
+                    {
+                      top: (top / 60) * HOUR_PX,
+                      height: ((bottom - top) / 60) * HOUR_PX,
+                      left: `${(column / columns) * 100}%`,
+                      width: `${100 / columns}%`,
+                      "--event": item.color,
+                    } as CSSProperties
+                  }
                   onClick={() => open(item.target)}
                   onContextMenu={(e) => handlers.onMenu(e, item.target)}
                 >
                   <span className="tgrid__block-title">{item.title}</span>
                   <span className="tgrid__block-time">{formatTime(item.start_time!)}</span>
+                  {item.owner && <span className="tgrid__owner">{item.owner}</span>}
                 </button>
               ))}
               {due

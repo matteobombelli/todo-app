@@ -1,6 +1,7 @@
 import { Ellipsis } from "lucide-react";
-import { useMemo, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useMemo, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { buildAgenda, type ExternalEvent } from "../../shared/agenda";
+import { connectionName, type Connection } from "../../shared/connections";
 import type { Goal, GoalEntry, Item } from "../../shared/entities";
 import { canLog } from "../../shared/goals";
 import type { Now } from "../../shared/items";
@@ -14,21 +15,24 @@ import { useData, useGoalToday } from "../data/hooks";
 import { formatLongDate, formatTime } from "../format";
 import { EffortControl, formatDays } from "../goals/effort";
 import { ItemRow } from "../todo/ItemRow";
+import type { PeerEvent } from "./data";
 
 export type CalendarTarget =
   | { kind: "event"; occurrence: Occurrence }
   | { kind: "external"; event: ExternalEvent }
+  | { kind: "peer"; event: PeerEvent }
   | { kind: "item"; item: Item };
 
 export interface CalendarHandlers {
   onEvent: (o: Occurrence) => void;
   onExternal: (e: ExternalEvent) => void;
+  onPeer: (e: PeerEvent) => void;
   onItem: (i: Item) => void;
   /** Opens the actions for an entry, from a right-click or its kebab. */
   onMenu: (e: MouseEvent, target: CalendarTarget) => void;
 }
 
-function timeRange(o: Occurrence): string {
+function timeRange(o: Pick<Occurrence, "all_day" | "start_date" | "start_time" | "end_date" | "end_time">): string {
   if (o.all_day) return o.start_date === o.end_date ? "All day" : "Multi-day";
   return `${formatTime(o.start_time!)} to ${formatTime(o.end_time!)}`;
 }
@@ -89,6 +93,16 @@ function ExternalRow({ event, handlers }: { event: ExternalEvent; handlers: Cale
   );
 }
 
+function PeerRow({ event, handlers }: { event: PeerEvent; handlers: CalendarHandlers }) {
+  return (
+    <EntryRow title={event.title} onOpen={() => handlers.onPeer(event)} onMenu={(e) => handlers.onMenu(e, { kind: "peer", event })}>
+      <span className="agenda-event__bar" style={{ background: paletteVar(event.owner.color) }} aria-hidden="true" />
+      <span className="row__title">{event.title}</span>
+      <span className="row__meta">{timeRange(event)}</span>
+    </EntryRow>
+  );
+}
+
 /** A goal running on the day: effort can be set while the day can be logged, and is shown after. */
 function GoalRow({ goal, entry, date, entries }: { goal: Goal; entry: GoalEntry | null; date: string; entries: GoalEntry[] }) {
   const today = useGoalToday();
@@ -109,18 +123,23 @@ function GoalRow({ goal, entry, date, entries }: { goal: Goal; entry: GoalEntry 
   );
 }
 
-/** One day's agenda in the order shared/agenda.ts defines, so it matches what Claude reports. */
+/**
+ * One day's agenda in the order shared/agenda.ts defines, so it matches what Claude reports. What
+ * connections have on follows, each under their name; Claude isn't given that.
+ */
 export function AgendaPanel({
   date,
   now,
   occurrences,
   external,
+  peerEvents,
   handlers,
 }: {
   date: string;
   now: Now;
   occurrences: Occurrence[];
   external: ExternalEvent[];
+  peerEvents: PeerEvent[];
   handlers: CalendarHandlers;
 }) {
   const { items, lists, goals, goal_entries } = useData().tables;
@@ -129,6 +148,14 @@ export function AgendaPanel({
     () => buildAgenda(date, occurrences, external, Object.values(items), now, Object.values(goals), entries),
     [date, occurrences, external, items, now, goals, entries],
   );
+  const peers = useMemo(() => {
+    const byOwner = new Map<Connection, PeerEvent[]>();
+    for (const e of peerEvents) {
+      if (e.start_date > date || e.end_date < date) continue;
+      byOwner.set(e.owner, [...(byOwner.get(e.owner) ?? []), e]);
+    }
+    return [...byOwner];
+  }, [peerEvents, date]);
   const itemRow = (item: Item) => (
     <li key={item.id}>
       <ItemRow
@@ -205,6 +232,18 @@ export function AgendaPanel({
           </ul>
         </>
       )}
+      {peers.map(([owner, events]) => (
+        <Fragment key={owner.user_id}>
+          <h3 className="agenda__heading">{connectionName(owner)}</h3>
+          <ul className="rows">
+            {events.map((e) => (
+              <li key={e.id}>
+                <PeerRow event={e} handlers={handlers} />
+              </li>
+            ))}
+          </ul>
+        </Fragment>
+      ))}
     </section>
   );
 }

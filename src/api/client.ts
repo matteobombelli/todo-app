@@ -18,7 +18,7 @@ export interface ApiInit {
 // Fired on any 401 so AuthProvider can drop the cached user.
 export const UNAUTHORIZED_EVENT = "todo:unauthorized";
 
-/** Online-only calls (auth, settings, save-the-date). Records go through the DataStore instead. */
+/** Online-only calls (auth, settings, save-the-date, connections). Records go through the DataStore instead. */
 export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   const res = await fetch(`${API_PREFIX}${path}`, {
     method: init.method ?? (init.body === undefined ? "GET" : "POST"),
